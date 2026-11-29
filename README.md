@@ -18,7 +18,12 @@ api/orders_applied.js  POST marcar una orden como aplicada
 lib/db.js              conexión a Neon Postgres + creación del esquema
 lib/auth.js            comprobación del token (cabecera x-hub-token)
 public/index.html      página de inicio (comprobar el despliegue)
+api/control.js         🎮 mando a distancia (pestaña Control de public/reto.html)
 ```
+
+`api/control.js` (2026-11-29): el PC (tras CGNAT, no recibe nada) pregunta con `x-hub-token`, sube su «foto» y se
+lleva las órdenes; el móvil lee la foto y deja órdenes solo con la clave de control del enlace (`&c=…`), que el PC
+elige y nunca está en este repo. El hub no decide nada: el PC solo hace las acciones de su lista cerrada.
 
 Todas las rutas `/api/*` exigen la cabecera `x-hub-token` = variable `HUB_TOKEN`.
 

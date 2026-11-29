@@ -10,6 +10,8 @@
 <!--
   RETO CASA EN EL MÓVIL, SOLO PARA MIRAR (2026-11-22). Pinta los números que el PC calcula y sube a /api/reto (los
   mismos que la pestaña Reto casa del panel). Sin el token del enlace (?t=…) no se ve nada. Nada de aquí escribe.
+  (2026-11-29) Con la clave de control (&c=…) sale además la pestaña 🎮 Control: el mando a distancia del PC,
+  que sí deja órdenes (POST /api/control); el PC solo hace las de su lista (app/control_movil.py).
 -->
 <style>
   :root{
@@ -80,12 +82,59 @@
   .estado.viejo, .error{ color:var(--amarillo); }
   button{ font:inherit; color:var(--texto); background:var(--panel2); border:1px solid var(--borde); border-radius:999px; padding:8px 16px; }
   .vacio{ color:var(--tenue); font-size:13px; }
+  /* 🎮 Pestaña Control (2026-11-29): el mando a distancia del PC. */
+  .pestanas{ display:flex; gap:6px; background:var(--panel); border:1px solid var(--borde); border-radius:999px; padding:4px; }
+  .pestanas button{ flex:1; border:0; background:none; color:var(--suave); padding:8px 10px; font-weight:600; }
+  .pestanas button.on{ background:var(--panel2); color:var(--texto); box-shadow:inset 0 0 0 1px var(--borde); }
+  .conexion{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--suave); }
+  .punto{ width:10px; height:10px; border-radius:50%; background:var(--gris); flex:0 0 auto; }
+  .punto.ok{ background:var(--verde); box-shadow:0 0 0 3px rgba(63,207,142,.2); }
+  .punto.lento{ background:var(--amarillo); } .punto.mal{ background:var(--rojo); }
+  .interruptores{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .inter{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; border-radius:14px; padding:11px 12px; min-height:64px; min-width:0; }
+  .inter b{ font-size:15px; } .inter small{ color:var(--tenue); font-size:12px; }
+  .inter.on{ box-shadow:inset 0 0 0 1px var(--verde); } .inter.on b{ color:var(--verde); }
+  .inter.alerta{ box-shadow:inset 0 0 0 1px var(--rojo); } .inter.alerta b{ color:var(--rojo); }
+  .item{ display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--borde); }
+  .item:first-child{ border-top:0; }
+  .item .ic{ font-size:18px; flex:0 0 auto; width:24px; text-align:center; }
+  .item .tx{ flex:1; min-width:0; font-size:14px; overflow-wrap:anywhere; }
+  .item .tx small{ display:block; color:var(--tenue); font-size:12px; }
+  .mini{ padding:6px 11px; font-size:13px; flex:0 0 auto; }
+  .mini.peligro{ color:var(--rojo); border-color:rgba(229,72,77,.5); }
+  .mini.verde{ color:var(--verde); border-color:rgba(63,207,142,.5); }
+  .botones{ display:flex; flex-wrap:wrap; gap:8px; }
+  .botones button{ border-radius:12px; }
+  .fila-of{ padding:10px 0; border-top:1px solid var(--borde); }
+  .fila-of:first-child{ border-top:0; }
+  .fila-of .cab{ display:flex; align-items:center; gap:8px; }
+  .fila-of .cab .tx{ flex:1; min-width:0; overflow-wrap:anywhere; }
+  .fila-of details{ margin-top:6px; font-size:12px; color:var(--tenue); }
+  .fila-of details li{ margin:2px 0; overflow-wrap:anywhere; }
+  .tag{ font-size:11px; border-radius:999px; padding:1px 7px; border:1px solid var(--borde); color:var(--tenue); white-space:nowrap; }
+  .tag.ok{ color:var(--verde); border-color:rgba(63,207,142,.5); } .tag.va{ color:var(--azul); border-color:rgba(91,141,239,.5); }
+  .reg{ font-family:var(--mono); font-size:11.5px; line-height:1.4; color:var(--suave); }
+  .reg div{ padding:3px 0; border-top:1px solid var(--borde); overflow-wrap:anywhere; }
+  .reg div:first-child{ border-top:0; }
+  .reg .warn, .reg .error, .reg .attention{ color:var(--amarillo); }
+  .reg .success{ color:var(--verde); }
+  .pedida{ font-size:13px; padding:6px 0; border-top:1px solid var(--borde); overflow-wrap:anywhere; }
+  .pedida:first-child{ border-top:0; }
+  .pedida.ok b{ color:var(--verde); } .pedida.mal b{ color:var(--rojo); } .pedida.va b{ color:var(--amarillo); }
+  select{ font:inherit; color:var(--texto); background:var(--panel2); border:1px solid var(--borde); border-radius:12px; padding:7px 10px; max-width:100%; }
+  .aviso{ font-size:13px; color:var(--amarillo); margin:10px 0 0; }
+  details summary{ cursor:pointer; }
   [hidden]{ display:none !important; }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>🏠 Reto casa</h1><span class="chip" id="mes">…</span></header>
+  <header><h1 id="titulo">🏠 Reto casa</h1><span class="chip" id="mes">…</span></header>
+  <nav class="pestanas" id="pestanas" hidden>
+    <button type="button" data-v="reto" class="on">🏠 Reto</button>
+    <button type="button" data-v="control">🎮 Control</button>
+  </nav>
+  <div id="v-reto" style="display:contents">
 
   <section aria-labelledby="t-barra">
     <h2 id="t-barra">Este mes · meta 500 €</h2>
@@ -139,8 +188,79 @@
     <div class="dias" id="dias"></div>
   </section>
 
-  <p class="estado" id="estado">Cargando…</p>
-  <p class="estado"><button type="button" id="recargar">Actualizar</button></p>
+    <p class="estado" id="estado">Cargando…</p>
+    <p class="estado"><button type="button" id="recargar">Actualizar</button></p>
+  </div>
+
+  <!-- 🎮 CONTROL REMOTO (2026-11-29): el PC sube aquí lo que hace y se lleva lo que pulses (lo pregunta cada 30 s, y
+       cada 4 s mientras esta pestaña está abierta). Solo con la clave de control del enlace (&c=…). -->
+  <div id="v-control" style="display:contents" hidden>
+    <section>
+      <div class="conexion"><span class="punto" id="c-punto"></span><span id="c-conexion">Conectando con el PC…</span></div>
+      <p class="aviso" id="c-aviso" hidden></p>
+    </section>
+
+    <section aria-labelledby="t-inter">
+      <h2 id="t-inter">Interruptores</h2>
+      <div class="interruptores">
+        <button type="button" class="inter" id="i-pausa"><b>…</b><small>Ofertas</small></button>
+        <button type="button" class="inter" id="i-bucle"><b>…</b><small>Modo bucle</small></button>
+      </div>
+      <p class="nota" id="c-motivo" hidden></p>
+    </section>
+
+    <section aria-labelledby="t-ahora">
+      <h2 id="t-ahora">▶ Ahora mismo</h2>
+      <div id="c-ahora"><p class="vacio">…</p></div>
+    </section>
+
+    <section aria-labelledby="t-cola">
+      <h2 id="t-cola">⏳ En cola</h2>
+      <div id="c-cola"><p class="vacio">…</p></div>
+    </section>
+
+    <section aria-labelledby="t-pedidas" id="s-pedidas" hidden>
+      <h2 id="t-pedidas">📨 Lo que pediste</h2>
+      <div id="c-pedidas"></div>
+    </section>
+
+    <section aria-labelledby="t-rapidas">
+      <h2 id="t-rapidas">⚡ Órdenes rápidas</h2>
+      <div class="botones">
+        <button type="button" data-orden="enviapendientes">📦 Envía pendientes</button>
+        <button type="button" data-orden="revisa" data-confirmar="¿Lanzar /revisa? Abre una a una las cuentas que venden para sacar los QR.">🔎 /revisa (QR)</button>
+        <button type="button" data-orden="saldo_revisar" data-confirmar="¿Revisar el saldo de TODAS las cuentas? Las abre una a una.">💰 Revisar saldo</button>
+        <button type="button" data-orden="reto_subir">📤 Subir Reto</button>
+      </div>
+      <div class="botones" style="margin-top:10px">
+        <select id="c-cuenta" aria-label="Cuenta para mirar sus ventas"></select>
+        <button type="button" id="c-guardia">🛡 Mirar ventas</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-bucle">
+      <h2 id="t-bucle">🔁 Bucle</h2>
+      <div id="c-bucle"></div>
+    </section>
+
+    <section aria-labelledby="t-filas">
+      <h2 id="t-filas">💶 Filas de Ofertas</h2>
+      <div id="c-filas"></div>
+    </section>
+
+    <section aria-labelledby="t-reg">
+      <h2 id="t-reg">📜 Registro</h2>
+      <div class="reg" id="c-reg"></div>
+    </section>
+
+    <section aria-labelledby="t-avanzado">
+      <h2 id="t-avanzado">Avanzado</h2>
+      <div class="interruptores">
+        <button type="button" class="inter" id="i-emergencia"><b>…</b><small>Parada de emergencia de Sol</small></button>
+        <button type="button" class="inter" id="i-motor"><b>…</b><small>Motor de publicaciones</small></button>
+      </div>
+    </section>
+  </div>
 </main>
 <script>
   const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -250,9 +370,247 @@
     }
   }
   $('recargar').addEventListener('click', cargar);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
-  setInterval(cargar, 60000);
-  cargar();
+
+  // ---------------------------------------------------------------------------------------- 🎮 CONTROL REMOTO
+  // (2026-11-29) Lee la foto que sube el PC (GET /api/control?c=…) cada 5 s mientras esta pestaña se ve, y deja
+  // órdenes (POST). El PC solo hace las de su lista; lo que pasó con cada una vuelve en la foto (`hechas`).
+  // Un «hola» cada 45 s con la pestaña abierta le dice al PC que alguien mira: entonces pregunta cada 4 s.
+  const C = new URLSearchParams(location.search).get('c') || '';
+  let vista = 'reto';
+  let foto = null, fotoEn = 0, fotoHora = '';
+  const pedidas = [];             // [{id, texto, en, error}] lo que pulsaste en esta visita
+  let ultimoHola = 0;
+
+  function nuevaId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  async function mandar(accion, args, texto) {
+    const id = nuevaId();
+    if (texto) {
+      pedidas.unshift({ id, texto, en: Date.now() });
+      if (pedidas.length > 12) pedidas.pop();
+      pintarPedidas();
+    }
+    try {
+      const r = await fetch('/api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ c: C, orden: { id, accion, args: args || {} } }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    } catch (e) {
+      const p = pedidas.find(x => x.id === id);
+      if (p) { p.error = 'no llegó al hub (' + e.message + ')'; pintarPedidas(); }
+    }
+    if (texto) { setTimeout(leerControl, 2500); setTimeout(leerControl, 6000); }
+  }
+
+  function hola() {
+    if (vista !== 'control' || document.hidden || !C) return;
+    if (Date.now() - ultimoHola < 45000) return;
+    ultimoHola = Date.now();
+    mandar('hola', {}, '');
+  }
+
+  function pintarPedidas() {
+    const hechas = (foto && foto.hechas) || [];
+    $('s-pedidas').hidden = !pedidas.length;
+    $('c-pedidas').innerHTML = pedidas.map(p => {
+      const h = hechas.find(x => x.id === p.id);
+      let cls = 'va', est = '⏳ esperando al PC…';
+      if (p.error) { cls = 'mal'; est = '✗ ' + p.error; }
+      else if (h && h.texto === 'en marcha…') { est = '⏳ en marcha…'; }
+      else if (h) { cls = h.ok ? 'ok' : 'mal'; est = (h.ok ? '✓ ' : '✗ ') + h.texto; }
+      else if (Date.now() - p.en > 11 * 60000) { cls = 'mal'; est = '✗ el PC no la recogió (¿apagado o sin red?)'; }
+      return '<div class="pedida ' + cls + '"><b>' + esc(p.texto) + '</b> · ' + esc(est) + '</div>';
+    }).join('');
+  }
+
+  function confirmar(texto) { return !texto || window.confirm(texto); }
+
+  function boton(cls, etiqueta, orden, conf) {
+    return '<button type="button" class="mini ' + cls + '" data-o="' + esc(JSON.stringify(orden)) + '"'
+      + (conf ? ' data-confirmar="' + esc(conf) + '"' : '') + '>' + etiqueta + '</button>';
+  }
+
+  function pintarConexion() {
+    const f = foto || {};
+    const pc = f.pc || {};
+    const edad = fotoEn ? Math.round((Date.now() - fotoEn) / 1000) : null;
+    let punto = 'mal', txt = 'El PC aún no ha subido nada. Si está encendido, contesta en menos de un minuto.';
+    if (edad != null) {
+      if (edad < 40) {
+        punto = 'ok';
+        txt = 'PC conectado · ' + (pc.nombre || '') + ' · hace ' + edad + ' s';
+        if (!(f.modo && f.modo.rapido)) txt += ' · despertándolo (en unos segundos va al momento)';
+      } else if (edad < 15 * 60) {
+        punto = 'lento'; txt = 'Foto de hace ' + Math.max(1, Math.round(edad / 60)) + ' min · lo que pulses le llega en ≤30 s';
+      } else {
+        punto = 'mal'; txt = 'El PC no contesta desde las ' + fotoHora + ' (¿apagado o sin red?)';
+      }
+    }
+    $('c-punto').className = 'punto ' + punto;
+    $('c-conexion').textContent = txt;
+  }
+
+  function pintarControl() {
+    pintarConexion();
+    const f = foto || {};
+    const pc = f.pc || {};
+    const avisos = [];
+    if (pc.parado) avisos.push('🛑 Sol está en PARADA DE EMERGENCIA: no hace nada hasta que la quites (abajo, en Avanzado).');
+    if (foto && pc.panel === false) avisos.push('⚠ El panel del PC no contesta: la foto puede estar incompleta.');
+    if (foto && pc.en_vivo === false) avisos.push('🧪 El PC está en simulacro (DRY_RUN): no publica de verdad.');
+    $('c-aviso').hidden = !avisos.length;
+    $('c-aviso').innerHTML = avisos.map(esc).join('<br>');
+    if (!foto) { pintarPedidas(); return; }
+
+    const pa = f.pausa || {};
+    $('i-pausa').className = 'inter ' + (pa.pausada ? 'alerta' : 'on');
+    $('i-pausa').innerHTML = '<b>' + (pa.pausada ? '⏸ En pausa' : '▶ Trabajando') + '</b><small>Ofertas'
+      + (pa.pausada && pa.desde ? ' · desde las ' + esc(pa.desde) : '') + ' · toca para ' + (pa.pausada ? 'reanudar' : 'pausar') + '</small>';
+    const b = f.bucle || {};
+    $('i-bucle').className = 'inter ' + (b.activo ? 'on' : '');
+    $('i-bucle').innerHTML = '<b>🔁 ' + (b.activo ? 'Encendido' : 'Apagado') + '</b><small>Modo bucle'
+      + (b.activo ? (b.desde ? ' · desde las ' + esc(b.desde) : '') : (b.apagado_en ? ' · desde las ' + esc(b.apagado_en) : ''))
+      + ' · toca para ' + (b.activo ? 'apagar' : 'encender') + '</small>';
+    $('c-motivo').hidden = !b.motivo;
+    $('c-motivo').textContent = b.motivo ? 'Bucle: ' + b.motivo : '';
+
+    const ahora = f.ahora || [];
+    $('c-ahora').innerHTML = ahora.length ? ahora.map(a => '<div class="item"><span class="ic">' + esc(a.icono) + '</span><span class="tx">'
+      + esc(a.texto) + (a.desde ? '<small>desde las ' + esc(a.desde) + '</small>' : '') + '</span>'
+      + (a.parar ? boton('peligro', '⏹ Parar', a.parar, '¿Parar «' + a.texto + '»?') : '') + '</div>').join('')
+      : '<p class="vacio">Nada trabajando ahora mismo.</p>';
+
+    const cola = f.cola || [];
+    $('c-cola').innerHTML = cola.length ? cola.map(a => '<div class="item"><span class="ic">' + esc(a.icono) + '</span><span class="tx">'
+      + esc(a.texto) + '</span>' + (a.ya ? boton('verde', '▶ Ya', a.ya) : '')
+      + (a.quitar ? boton('peligro', '✕', a.quitar, '¿Quitar de la cola «' + a.texto + '»?') : '') + '</div>').join('')
+      : '<p class="vacio">La cola está vacía.</p>';
+
+    const cs = b.cuentas || [];
+    $('c-bucle').innerHTML = (cs.length ? cs.map(c => '<div class="item"><span class="ic">' + (c.le_toca ? '👉' : '·') + '</span><span class="tx">'
+      + '<b>' + esc(c.cuenta) + '</b> ' + esc(c.producto || '')
+      + '<small>' + (c.tareas || []).map(x => (x.actual ? '<u>' : '') + esc(x.nombre) + (x.cantidad ? ' ' + esc(x.cantidad) : '') + (x.actual ? '</u>' : '')).join(' → ')
+      + (c.ultima ? ' · última a las ' + esc(c.ultima) : '') + '</small></span></div>').join('')
+      : '<p class="vacio">Sin cuentas en el bucle (se añaden en Dolphyn).</p>')
+      + ((b.historial || []).length ? '<details class="nota"><summary>Últimas visitas</summary>'
+        + b.historial.map(h => '<div>' + esc(h.hora) + ' · ' + esc(h.texto) + '</div>').join('') + '</details>' : '');
+
+    const fs = f.filas || [];
+    $('c-filas').innerHTML = fs.length ? fs.map(o => '<div class="fila-of"><div class="cab"><span class="tx"><b>' + esc(o.cuenta) + '</b> · '
+      + esc(o.producto) + (o.importe ? ' · ' + esc(o.importe) + ' €' : '') + '<br>'
+      + (o.en_curso ? '<span class="tag va">trabajando</span> ' : o.en_cola ? '<span class="tag va">en cola</span> ' : '')
+      + (o.activa ? '<span class="tag ok">sola cada ' + esc(o.cada_min) + ' min</span>' : '<span class="tag">apagada</span>')
+      + (o.proxima && o.activa ? ' <small class="nota">próxima ' + esc(o.proxima) + '</small>' : '') + '</span>'
+      + boton('verde', '▶ Ahora', { accion: 'fila_ya', args: { orden_id: o.id } })
+      + boton('', o.activa ? 'Apagar' : 'Encender', { accion: 'fila_activar', args: { orden_id: o.id, activa: !o.activa } },
+        o.activa ? '¿Apagar la fila de ' + o.cuenta + '? Dejará de ir sola.' : '')
+      + '</div>' + ((o.ultimo || []).length ? '<details><summary>Lo último que hizo</summary><ul>'
+        + o.ultimo.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></details>' : '') + '</div>').join('')
+      : '<p class="vacio">No hay filas de Ofertas.</p>';
+
+    const sel = $('c-cuenta'), antes = sel.value;
+    sel.innerHTML = (f.cuentas || []).map(c => '<option value="' + esc(c.id) + '">' + esc(c.nombre) + (c.retirada ? ' (retirada)' : '') + '</option>').join('');
+    if (antes) sel.value = antes;
+
+    $('c-reg').innerHTML = (f.registro || []).map(r => '<div class="' + esc(r.nivel) + '">' + esc(r.hora) + ' ' + esc(r.texto) + '</div>').join('')
+      || '<p class="vacio">Sin líneas todavía.</p>';
+
+    $('i-emergencia').className = 'inter ' + (pc.parado ? 'alerta' : '');
+    $('i-emergencia').innerHTML = '<b>' + (pc.parado ? '🛑 Parada' : '✅ Normal') + '</b><small>Emergencia · toca para ' + (pc.parado ? 'reanudar' : 'parar todo') + '</small>';
+    $('i-motor').className = 'inter ' + (pc.motor ? 'on' : 'alerta');
+    $('i-motor').innerHTML = '<b>🚀 ' + (pc.motor ? 'Encendido' : 'Apagado') + '</b><small>Motor de publicaciones</small>';
+    pintarPedidas();
+  }
+
+  async function leerControl() {
+    if (!C) return;
+    try {
+      const r = await fetch('/api/control?c=' + encodeURIComponent(C), { cache: 'no-store' });
+      if (r.status === 404) { foto = null; fotoEn = 0; pintarControl(); return; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'sin datos');
+      foto = j.estado || {};
+      // La edad con los relojes del hub (su «ahora» y su «updated_at»): el reloj del móvil puede ir desfasado.
+      const desfase = Date.parse(j.ahora || '') - Date.parse(j.updated_at || '');
+      fotoEn = Date.now() - (isFinite(desfase) ? Math.max(0, desfase) : 0);
+      fotoHora = new Date(Date.parse(j.updated_at || '') || Date.now()).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+      pintarControl();
+    } catch (e) {
+      $('c-punto').className = 'punto mal';
+      $('c-conexion').textContent = 'No pude leer el hub (' + e.message + '). Lo vuelvo a probar solo.';
+    }
+  }
+
+  document.addEventListener('click', ev => {
+    const el = ev.target.closest('[data-o],[data-orden]');
+    if (!el || !confirmar(el.dataset.confirmar)) return;
+    if (el.dataset.o) {
+      const o = JSON.parse(el.dataset.o);
+      const fila = el.closest('.item,.fila-of');
+      const tx = fila && fila.querySelector('.tx');
+      const que = tx ? tx.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+      mandar(o.accion, o.args, el.textContent.trim() + (que ? ' · ' + que : ''));
+    } else {
+      mandar(el.dataset.orden, {}, el.textContent.trim());
+    }
+  });
+  $('i-pausa').addEventListener('click', () => {
+    if (!foto) return;
+    const p = !!(foto.pausa && foto.pausa.pausada);
+    if (!confirmar(p ? '' : '¿Pausar Ofertas? La cuenta que trabaje se corta y se cierra.')) return;
+    mandar('pausa', { pausar: !p }, p ? '▶ Reanudar Ofertas' : '⏸ Pausar Ofertas');
+  });
+  $('i-bucle').addEventListener('click', () => {
+    if (!foto) return;
+    const a = !!(foto.bucle && foto.bucle.activo);
+    if (!confirmar(a ? '¿Apagar el 🔁 bucle? Las cuentas dejan de ir una tras otra.' : '¿Encender el 🔁 bucle? (quita también la pausa)')) return;
+    mandar('bucle', { activo: !a }, a ? '🔁 Apagar bucle' : '🔁 Encender bucle');
+  });
+  $('i-emergencia').addEventListener('click', () => {
+    if (!foto) return;
+    const p = !!(foto.pc && foto.pc.parado);
+    if (!confirmar(p ? '¿Quitar la parada de emergencia?' : '¿PARADA DE EMERGENCIA? Sol deja de hacer todo hasta que la quites.')) return;
+    mandar('emergencia', { parar: !p }, p ? '✅ Reanudar Sol' : '🛑 Parada de emergencia');
+  });
+  $('i-motor').addEventListener('click', () => {
+    if (!foto) return;
+    const m = !!(foto.pc && foto.pc.motor);
+    if (!confirmar(m ? '¿Apagar el motor? No saldrá ninguna publicación programada.' : '¿Encender el motor?')) return;
+    mandar('motor', { encender: !m }, m ? 'Apagar motor' : '🚀 Encender motor');
+  });
+  $('c-guardia').addEventListener('click', () => {
+    const sel = $('c-cuenta');
+    if (!sel.value) return;
+    mandar('guardia_ya', { estacion_id: Number(sel.value) }, '🛡 Mirar ventas de ' + sel.options[sel.selectedIndex].text);
+  });
+
+  function verPestana(v) {
+    vista = (v === 'control' && C) ? 'control' : 'reto';
+    $('v-reto').hidden = vista !== 'reto';
+    $('v-control').hidden = vista !== 'control';
+    $('titulo').textContent = vista === 'control' ? '🎮 Control' : '🏠 Reto casa';
+    $('mes').hidden = vista !== 'reto';
+    document.querySelectorAll('#pestanas button').forEach(b => b.classList.toggle('on', b.dataset.v === vista));
+    try { localStorage.setItem('reto-vista', vista); } catch (e) { /* sin almacenamiento */ }
+    if (history.replaceState) history.replaceState(null, '', location.pathname + location.search + (vista === 'control' ? '#control' : ''));
+    if (vista === 'control') { leerControl(); hola(); } else { cargar(); }
+  }
+  if (C) {
+    $('pestanas').hidden = false;
+    $('pestanas').addEventListener('click', ev => { const b = ev.target.closest('button[data-v]'); if (b) verPestana(b.dataset.v); });
+  }
+  let inicial = location.hash === '#control' ? 'control' : '';
+  if (!inicial) { try { inicial = localStorage.getItem('reto-vista') || ''; } catch (e) { inicial = ''; } }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (vista === 'control') { leerControl(); hola(); } else { cargar(); }
+  });
+  setInterval(() => { if (vista === 'reto' && !document.hidden) cargar(); }, 60000);
+  setInterval(() => { if (vista === 'control' && !document.hidden) { leerControl(); hola(); } }, 5000);
+  setInterval(() => { if (vista === 'control' && !document.hidden) pintarConexion(); }, 1000);   // el «hace X s»
+  verPestana(inicial || 'reto');
 </script>
 </body>
 </html>
