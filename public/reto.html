@@ -10,7 +10,7 @@
 <!--
   RETO CASA EN EL MÓVIL, SOLO PARA MIRAR (2026-11-22). Pinta los números que el PC calcula y sube a /api/reto (los
   mismos que la pestaña Reto casa del panel). Sin el token del enlace (?t=…) no se ve nada. Nada de aquí escribe.
-  (2026-11-29) Con la clave de control (&c=…) sale además la pestaña 🎮 Control: el mando a distancia del PC,
+  (2026-11-29) Con el MISMO enlace sale además la pestaña 🎮 Control: el mando a distancia del PC,
   que sí deja órdenes (POST /api/control); el PC solo hace las de su lista (app/control_movil.py).
 -->
 <style>
@@ -193,7 +193,7 @@
   </div>
 
   <!-- 🎮 CONTROL REMOTO (2026-11-29): el PC sube aquí lo que hace y se lleva lo que pulses (lo pregunta cada 30 s, y
-       cada 4 s mientras esta pestaña está abierta). Solo con la clave de control del enlace (&c=…). -->
+       cada 4 s mientras esta pestaña está abierta). Con el token del enlace de siempre (?t=…). -->
   <div id="v-control" style="display:contents" hidden>
     <section>
       <div class="conexion"><span class="punto" id="c-punto"></span><span id="c-conexion">Conectando con el PC…</span></div>
@@ -352,7 +352,7 @@
     const viejo = Date.now() - Date.parse(cuando || d.subido_en || '') > 30 * 60000;
     $('estado').className = 'estado' + (viejo ? ' viejo' : '');
     $('estado').textContent = 'Datos del panel ' + hace(cuando || d.subido_en)
-      + (viejo ? ' · el PC lleva rato sin subirlos (¿apagado?)' : '') + ' · solo para mirar';
+      + (viejo ? ' · el PC lleva rato sin subirlos (¿apagado?)' : '') + (C ? '' : ' · solo para mirar');
   }
 
   async function cargar() {
@@ -375,7 +375,8 @@
   // (2026-11-29) Lee la foto que sube el PC (GET /api/control?c=…) cada 5 s mientras esta pestaña se ve, y deja
   // órdenes (POST). El PC solo hace las de su lista; lo que pasó con cada una vuelve en la foto (`hechas`).
   // Un «hola» cada 45 s con la pestaña abierta le dice al PC que alguien mira: entonces pregunta cada 4 s.
-  const C = new URLSearchParams(location.search).get('c') || '';
+  // La clave del mando es la del enlace de siempre (?t=…); &c=… solo por si quedó algún enlace de la 1.ª versión.
+  const C = T || new URLSearchParams(location.search).get('c') || '';
   let vista = 'reto';
   let foto = null, fotoEn = 0, fotoHora = '';
   const pedidas = [];             // [{id, texto, en, error}] lo que pulsaste en esta visita
