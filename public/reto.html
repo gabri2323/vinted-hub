@@ -176,8 +176,14 @@
   .saldo input{ width:110px; font:inherit; color:var(--texto); background:var(--panel2); border:1px solid var(--borde); border-radius:10px; padding:5px 8px; }
   .cuadre{ font-size:12px; margin-top:4px; color:var(--tenue); }
   .cuadre b.mal{ color:var(--rojo); } .cuadre b.bien{ color:var(--verde); }
-  .enbancos{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:12px; font-size:14px; }
-  .enbancos b{ font-size:18px; color:var(--verde); font-variant-numeric:tabular-nums; }
+  .enbancos{ display:flex; flex-direction:column; gap:2px; margin-top:12px; font-size:14px; }
+  .enbancos .l{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:4px 0; }
+  .enbancos .l span{ min-width:0; }
+  .enbancos .l small{ display:block; color:var(--tenue); font-size:12px; overflow-wrap:anywhere; }
+  .enbancos .l b{ font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .enbancos .l.tot{ border-top:1px solid var(--borde); margin-top:2px; padding-top:7px; font-weight:700; }
+  .enbancos .l.tot b{ font-size:18px; color:var(--verde); }
+  .enbancos .l.aparte{ opacity:.65; }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -762,9 +768,13 @@
     $('f-aviso').hidden = !aviso; $('f-aviso').textContent = aviso;
     if (!fin || fin.error) { pintarPedidas(); return; }
     const r = fin.resumen || {};
+    // (12-04, «dice que queda 506,62 pero en realidad solo queda lo de las tarjetas, lo que aún está por llegarme de
+    // Vinted y lo retirable; el pendiente puede realizarse o no […] deberías distinguir las cosas») «Queda» = el dinero
+    // de verdad (r.tienes, lo calcula el PC), no entró − salió. Si el PC aún es el viejo, lo de antes.
+    const tienes = r.tienes != null ? r.tienes : r.queda;
     pintarCaja('f-resumen', '<div class="dato"><span class="lab">Entró</span><b>' + fmt(r.entro) + '</b></div>'
       + '<div class="dato"><span class="lab">Salió</span><b>' + fmt(r.salio) + '</b></div>'
-      + '<div class="dato"><span class="lab">Queda</span><b style="color:var(--' + (r.queda < 0 ? 'rojo' : 'verde') + ')">' + fmt(r.queda) + '</b></div>');
+      + '<div class="dato"><span class="lab">Queda</span><b style="color:var(--' + (tienes < 0 ? 'rojo' : 'verde') + ')">' + fmt(tienes) + '</b></div>');
     const cats = fin.por_categoria || [], tope = Math.max(1, ...cats.map(c => c.total));
     pintarCaja('f-cats', (r.fuera ? '<p class="nota" style="margin:0">De Vinted ' + fmt(r.vinted) + ' · de fuera ' + fmt(r.fuera)
         + (r.deudas ? ' · a deudas ' + fmt(r.deudas) : '') + '</p>' : '')
@@ -772,11 +782,23 @@
         return '<div class="cat"><span>' + esc(k.ico) + '</span><span>' + esc(k.nombre) + '</span><b>' + fmt(c.total) + '</b>'
           + '<div class="bar"><i style="width:' + (c.total / tope * 100).toFixed(1) + '%"></i></div></div>'; }).join(''));
 
-    // 🏦 Lo que hay en los bancos (con su saldo estimado).
+    // 🏦 De dónde sale lo que queda, cada cosa por separado: bancos (los que tienen algo), lo transferido que aún no
+    // llegó y lo retirable en Vinted. Lo retenido va aparte y NO suma (ventas sin terminar: puede llegar o no).
     const todos = (fin.bancos || []).filter(b => b.k);
     const eb = $('f-enbancos');
-    eb.hidden = !r.con_saldo;
-    if (r.con_saldo) pintarCaja('f-enbancos', '<span>🏦 En tus bancos <small class="nota">(' + r.con_saldo + ' de ' + todos.length + ' con saldo)</small></span><b>' + fmt(r.en_bancos) + '</b>');
+    eb.hidden = !r.con_saldo && r.tienes == null;
+    const conDinero = todos.filter(b => b.saldo && Math.abs(b.saldo.estimado) >= 0.005);
+    const linea = (ico, txt, sub, v, cls) => '<div class="l' + (cls ? ' ' + cls : '') + '"><span>' + ico + ' ' + txt
+      + (sub ? '<small>' + sub + '</small>' : '') + '</span><b>' + fmt(v) + '</b></div>';
+    if (!eb.hidden) pintarCaja('f-enbancos',
+      linea('🏦', 'En tus bancos', conDinero.map(b => esc(b.nombre || b.iban || 'banco') + ' ' + fmt(b.saldo.estimado)).join(' · ')
+        + (r.sin_saldo ? (conDinero.length ? ' · ' : '') + r.sin_saldo + ' sin saldo apuntado' : ''), r.en_bancos || 0)
+      + (r.tienes != null
+        ? linea('⏳', 'Por llegar de Vinted', 'transferido, aún no está en el banco', r.por_llegar || 0)
+          + linea('💶', 'Retirable en Vinted', 'ya lo puedes transferir' + (r.vinted_leido ? ' · leído ' + esc(r.vinted_leido) : ''), r.retirable || 0)
+          + linea('=', 'Tienes', '', r.tienes, 'tot')
+          + (r.retenido ? linea('🔒', 'Retenido en Vinted', 'ventas sin terminar: puede llegar o no, no suma', r.retenido, 'aparte') : '')
+        : ''));
 
     $('f-revisar').textContent = fin.revisar ? '· ' + fin.revisar + ' por revisar' : '';
     const movs = fin.movimientos || [];
