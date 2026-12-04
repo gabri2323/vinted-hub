@@ -156,6 +156,13 @@
   .mov details summary{ font-size:12px; color:var(--tenue); }
   .mov details[open] summary{ margin-bottom:8px; }
   .mov .mot{ display:block; color:var(--suave); font-size:12px; font-style:italic; }
+  /* (12-04) ¿Era necesaria? y 🧾 la factura de la comida del mes */
+  .mov .preg{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:7px 0 0 34px; font-size:13px; color:var(--suave); }
+  .mov .preg .mini{ padding:5px 9px; }
+  .factura{ border:1px solid var(--acento); border-radius:14px; padding:12px; }
+  .factura .que{ font-size:15px; margin:0 0 10px; }
+  .factura .dos{ display:flex; gap:8px; margin-top:8px; } .factura .dos > .prim{ flex:1; }
+  .factura .prim{ background:var(--acento); border-color:var(--acento); color:#fff; font-weight:700; border-radius:12px; padding:11px; }
   .banco{ padding:10px 0; border-top:1px solid var(--borde); }
   .banco:first-child{ border-top:0; }
   .banco .cab{ display:flex; align-items:center; gap:8px; }
@@ -336,6 +343,23 @@
          banco, que sube una captura de su saldo a ESE banco. -->
     <input type="file" id="s-uno" accept="image/*" hidden aria-hidden="true" tabindex="-1">
 
+    <!-- 🧾 (12-04) «Si es comida del mes que me deje subir la factura para que la IA lo guarde y anote los precios y
+         los alimentos». La abre el botón «🥗 Comida del mes» de la notificación de Sol Finanzas (#factura=ID del
+         aviso) o el de un movimiento. La foto la lee Gemini en el PC y la apunta en 🥗 Comida de Reto casa. -->
+    <input type="file" id="fac-foto" accept="image/*" hidden aria-hidden="true" tabindex="-1">
+    <section aria-labelledby="t-fac" id="s-factura" hidden>
+      <h2 id="t-fac">🧾 La factura de la comida del mes</h2>
+      <div class="factura">
+        <p class="que" id="fac-que"></p>
+        <div class="dos">
+          <button type="button" class="prim" id="fac-boton">📷 Hacer foto a la factura</button>
+          <button type="button" class="mini" id="fac-cerrar">Ahora no</button>
+        </div>
+        <p class="nota">La IA lee cada producto con su precio y lo apunta en 🥗 Comida de Reto casa: tu cesta se rellena
+          sola y ves cuánto te cuesta de verdad lo que comes.</p>
+      </div>
+    </section>
+
     <section aria-labelledby="t-fmes">
       <h2 id="t-fmes">Este mes</h2>
       <div class="tres" id="f-resumen"><div class="dato"><span class="lab">Entró</span><b>…</b></div></div>
@@ -346,6 +370,10 @@
     <section aria-labelledby="t-fcap">
       <h2 id="t-fcap">📷 Subir una captura</h2>
       <div class="entrada">
+        <select id="f-tipo" aria-label="Qué es la foto">
+          <option value="">📷 Una transferencia o un pago</option>
+          <option value="factura">🧾 Una factura de la compra (comida)</option>
+        </select>
         <input type="file" id="f-foto" accept="image/*" aria-label="Captura de la transferencia o el pago">
         <img id="f-prev" class="captura-prev" alt="Vista previa de la captura" hidden>
         <textarea id="f-motivo" maxlength="300" placeholder="¿Por qué la hiciste? (ej. le devolví la cena a Laura)"></textarea>
@@ -761,8 +789,21 @@
     return lista.map(c => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.ico + ' ' + c.nombre) + '</option>').join('');
   }
 
+  // (12-04) «¿Era necesaria?»: la pregunta sale en los pagos de Wallet de los últimos 3 días sin contestar (por si
+  // ignoraste la notificación de Sol Finanzas); en «Corregir» se puede cambiar siempre.
+  function preguntar(m) {
+    if (m.tipo !== 'gasto' || m.origen !== 'wallet' || m.necesaria !== null && m.necesaria !== undefined) return false;
+    const d = new Date(String(m.dia) + 'T12:00'); return !isNaN(d) && (Date.now() - d) < 3.5 * 86400000;
+  }
+  function botonesNec(m) {
+    const b = (v, txt, on) => '<button type="button" class="mini' + (on ? ' verde' : '') + '" data-fin="nec" data-v="' + v + '" data-k="'
+      + esc(m.k) + '" data-nombre="' + esc(m.concepto) + '">' + txt + '</button>';
+    return b('si', '✅ Sí', m.necesaria === true && !m.comida) + b('no', '🤷 Capricho', m.necesaria === false) + b('comida', '🥗 Comida del mes', m.comida);
+  }
+
   function pintarFinanzas() {
     fin = foto && foto.finanzas;
+    pintarFactura();               // la tarjeta 🧾 dice de qué pago es en cuanto llega la foto del PC
     const aviso = !foto ? '' : !fin ? '⚠ El panel del PC aún no sube las finanzas: hay que reiniciarlo con la versión nueva.'
       : fin.error ? '⚠ ' + fin.error : '';
     $('f-aviso').hidden = !aviso; $('f-aviso').textContent = aviso;
@@ -778,6 +819,10 @@
     const cats = fin.por_categoria || [], tope = Math.max(1, ...cats.map(c => c.total));
     pintarCaja('f-cats', (r.fuera ? '<p class="nota" style="margin:0">De Vinted ' + fmt(r.vinted) + ' · de fuera ' + fmt(r.fuera)
         + (r.deudas ? ' · a deudas ' + fmt(r.deudas) : '') + '</p>' : '')
+      // (12-04) Lo que contestaste a «¿Era necesaria?» tras cada pago.
+      + (r.caprichos || r.necesarias || r.sin_contestar ? '<p class="nota" style="margin:4px 0 0">✅ Necesario ' + fmt(r.necesarias || 0)
+          + ' · 🤷 Caprichos <b style="color:var(--' + (r.caprichos ? 'amarillo' : 'tenue') + ')">' + fmt(r.caprichos || 0) + '</b>'
+          + (r.n_caprichos ? ' (' + r.n_caprichos + ')' : '') + (r.sin_contestar ? ' · ' + r.sin_contestar + ' sin contestar' : '') + '</p>' : '')
       + cats.map(c => { const k = catDe(c.categoria) || { ico: '➕', nombre: c.categoria };
         return '<div class="cat"><span>' + esc(k.ico) + '</span><span>' + esc(k.nombre) + '</span><b>' + fmt(c.total) + '</b>'
           + '<div class="bar"><i style="width:' + (c.total / tope * 100).toFixed(1) + '%"></i></div></div>'; }).join(''));
@@ -809,10 +854,15 @@
       return '<div class="mov' + (ing ? ' ing' : '') + (m.revisar ? ' revisar' : '') + (m.previsto ? ' prev' : '') + '">'
         + '<div class="cab"><span class="ic">' + (ORIGEN[m.origen] || '•') + '</span><span class="tx"><b>' + esc(m.concepto || cat.nombre) + '</b>'
         + '<small>' + (m.previsto ? '⏳ por cobrar' : esc(diaCorto(m.dia)) + (m.hora ? ' ' + esc(m.hora) : '')) + ' · ' + esc(cat.ico + ' ' + cat.nombre)
-        + (m.revisar ? ' · <span style="color:var(--amarillo)">¿está bien?</span>' : '') + '</small>'
+        + (m.revisar ? ' · <span style="color:var(--amarillo)">¿está bien?</span>' : '')
+        + (m.comida ? ' · 🥗 comida del mes' : m.necesaria === true ? ' · ✅ necesaria' : m.necesaria === false ? ' · 🤷 capricho' : '')
+        + (m.factura ? ' · 🧾 ' + (m.factura_n || '') + ' productos' : '') + '</small>'
         + (m.motivo ? '<span class="mot">«' + esc(m.motivo) + '»</span>' : '') + '</span>'
         + '<b class="imp">' + (ing ? '+' : '−') + fmt(m.amount) + '</b></div>'
+        + (preguntar(m) ? '<div class="preg">¿Necesaria? ' + botonesNec(m) + '</div>' : '')
+        + (!ing && m.comida && !m.factura ? '<div class="preg"><button type="button" class="mini verde" data-fin="factura" data-k="' + esc(m.k) + '">🧾 Subir la factura</button></div>' : '')
         + ('<details data-k="' + esc(k) + '"' + (abierto ? ' open' : '') + '><summary>Corregir</summary><div class="entrada">'
+          + (ing ? '' : '<div class="preg" style="margin:0">¿Necesaria? ' + botonesNec(m) + '</div>')
           + '<select data-campo="cat">' + opcionesCat(m.tipo, m.categoria) + '</select>'
           + '<input data-campo="motivo" type="text" maxlength="300" placeholder="Motivo" value="' + esc(m.motivo) + '">'
           + '<div class="dos"><button type="button" data-fin="guardar" data-tipo="' + esc(m.tipo) + '" data-k="' + esc(m.k) + '">✓ Guardar</button>'
@@ -897,6 +947,13 @@
       // (12-04) La marca se llama «para», no «banco»: con data-banco, el aviso de «cambió el nombre del banco» (abajo)
       // mandaba la ruta de la foto («C:\fakepath\….jpg») como su nombre nuevo.
       $('s-uno').dataset.para = el.dataset.k; $('s-uno').value = ''; $('s-uno').click();
+    } else if (a === 'nec') {               // ¿Era necesaria? (✅ / 🤷 / 🥗)
+      const v = el.dataset.v, k = el.dataset.k;
+      mandar('fin_necesaria', { k, necesaria: v !== 'no', comida: v === 'comida' },
+             (v === 'comida' ? '🥗 Comida del mes: ' : v === 'si' ? '✅ Necesaria: ' : '🤷 Capricho: ') + (el.dataset.nombre || ''));
+      if (v === 'comida') verFactura(k);
+    } else if (a === 'factura') {           // 🧾 subir la factura de ESE pago
+      facturaPara = { k: el.dataset.k }; $('fac-foto').value = ''; $('fac-foto').click();
     } else if (a === 'saldook') {
       mandar('fin_saldo', { k: el.dataset.k, ok: true }, '✓ Saldo de ' + nombreBanco(el.dataset.k));
     } else if (a === 'saldomano') {
@@ -943,11 +1000,12 @@
   });
 
   // La captura se reduce aquí (lado largo 2000 px, JPEG) antes de subirla: llega en segundos y Gemini la lee igual.
-  async function reducir(file) {
+  // Una factura es larga y estrecha: se deja más grande (3200 px) para que se lean bien los precios.
+  async function reducir(file, lado) {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
-      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const k = Math.min(1, (lado || 2000) / Math.max(img.naturalWidth, img.naturalHeight));
       const cv = document.createElement('canvas');
       cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
       const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
@@ -955,6 +1013,13 @@
       return cv.toDataURL('image/jpeg', 0.85);
     } finally { URL.revokeObjectURL(url); }
   }
+  // (12-04) Una factura sin pago marcado: el PC la une al pago del súper de ese día con el mismo total.
+  function tipoCaptura() {
+    const fac = $('f-tipo').value === 'factura';
+    $('f-motivo').placeholder = fac ? 'Algo que apuntar (opcional)' : '¿Por qué la hiciste? (ej. le devolví la cena a Laura)';
+    $('f-enviar').textContent = fac ? 'Enviar factura' : 'Enviar captura';
+  }
+  $('f-tipo').addEventListener('change', tipoCaptura);
   $('f-foto').addEventListener('change', () => {
     const f = $('f-foto').files[0];
     $('f-prev').hidden = !f;
@@ -966,7 +1031,7 @@
     pedidas.unshift(p); if (pedidas.length > 12) pedidas.pop();
     pintarPedidas();
     try {
-      const imagen = await reducir(file);
+      const imagen = await reducir(file, extra && extra.tipo === 'factura' ? 3200 : 2000);
       const r = await fetch('/api/finanzas', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.assign({ c: C, imagen }, extra)) });
       const j = await r.json().catch(() => ({}));
@@ -982,14 +1047,46 @@
   $('f-enviar').addEventListener('click', async () => {
     const f = $('f-foto').files[0];
     if (!f) { $('f-foto').click(); return; }
-    const motivo = $('f-motivo').value.trim();
+    const motivo = $('f-motivo').value.trim(), esFactura = $('f-tipo').value === 'factura';
     const btn = $('f-enviar'); btn.disabled = true; btn.textContent = 'Subiendo…';
-    if (await subirCaptura(f, { motivo }, '📷 Captura' + (motivo ? ': ' + motivo.slice(0, 40) : ''))) {
-      $('f-foto').value = ''; $('f-motivo').value = ''; $('f-prev').hidden = true;
+    if (await subirCaptura(f, esFactura ? { tipo: 'factura', motivo } : { motivo },
+                           (esFactura ? '🧾 Factura' : '📷 Captura') + (motivo ? ': ' + motivo.slice(0, 40) : ''))) {
+      $('f-foto').value = ''; $('f-motivo').value = ''; $('f-prev').hidden = true; $('f-tipo').value = ''; tipoCaptura();
       despuesDeSubir();
     }
-    btn.disabled = false; btn.textContent = 'Enviar captura';
+    btn.disabled = false; tipoCaptura();
   });
+  // 🧾 La factura de la comida del mes. facturaPara = {k: clave del pago en Mis finanzas | '', prueba}.
+  let facturaPara = null;
+  function verFactura(k, prueba) {
+    facturaPara = { k: k || '', prueba: !!prueba };
+    pintarFactura();
+    $('s-factura').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function pintarFactura() {
+    const s = $('s-factura');
+    s.hidden = !facturaPara;
+    if (!facturaPara) return;
+    const m = ((fin && fin.movimientos) || []).find(x => x.tipo === 'gasto' && x.k === facturaPara.k);
+    $('fac-boton').hidden = !!facturaPara.prueba;
+    $('fac-que').innerHTML = facturaPara.prueba
+      ? '🧪 Es la prueba de Sol Finanzas: así se ve. Con un pago de verdad, aquí haces la foto de la factura.'
+      : m ? 'Tu pago en <b>' + esc(m.concepto || 'el súper') + '</b> de <b>' + fmt(m.amount) + '</b> (' + esc(diaCorto(m.dia)) + (m.hora ? ' ' + esc(m.hora) : '') + ')'
+          + (m.factura ? '. <b style="color:var(--verde)">✓ Su factura ya está leída</b> (' + (m.factura_n || 0) + ' productos): si subes otra, la sustituye.' : '.')
+      : 'Tu último pago (aún no ha llegado al PC, no pasa nada: la factura se une a él cuando llegue).';
+  }
+  $('fac-boton').addEventListener('click', () => { $('fac-foto').value = ''; $('fac-foto').click(); });
+  $('fac-cerrar').addEventListener('click', () => { facturaPara = null; pintarFactura(); });
+  $('fac-foto').addEventListener('change', async () => {
+    const f = $('fac-foto').files[0], para = facturaPara || { k: '' };
+    if (!f || para.prueba) return;
+    const m = ((fin && fin.movimientos) || []).find(x => x.tipo === 'gasto' && x.k === para.k);
+    if (await subirCaptura(f, { tipo: 'factura', gasto: para.k }, '🧾 Factura' + (m ? ' de ' + (m.concepto || '') + ' · ' + fmt(m.amount) : ''))) {
+      facturaPara = null; pintarFactura(); despuesDeSubir();
+    }
+    $('fac-foto').value = '';
+  });
+
   // 📷 La captura del saldo de un banco (el botón 📷 de ese banco): va a ese banco.
   $('s-uno').addEventListener('change', async () => {
     const f = $('s-uno').files[0], k = $('s-uno').dataset.para || '';
@@ -1013,7 +1110,17 @@
     $('pestanas').hidden = false;
     $('pestanas').addEventListener('click', ev => { const b = ev.target.closest('button[data-v]'); if (b) verPestana(b.dataset.v); });
   }
-  let inicial = VISTAS[location.hash.slice(1)] ? location.hash.slice(1) : '';
+  // (12-04) El botón «🥗 Comida del mes» de la notificación abre …/reto.html?t=…#factura=ID (ID del aviso de Wallet;
+  // el pago en Mis finanzas es w_ID). «prueba» = el botón de prueba de la app.
+  function facturaDelEnlace() {
+    const m = /^#factura=([A-Za-z0-9_-]{1,60})$/.exec(location.hash || '');
+    if (!m || !C) return false;
+    if (m[1] === 'prueba') verFactura('', true); else verFactura('w_' + m[1]);
+    return true;
+  }
+  window.addEventListener('hashchange', () => { if (facturaDelEnlace()) verPestana('finanzas'); });
+  const conFactura = facturaDelEnlace();
+  let inicial = conFactura ? 'finanzas' : VISTAS[location.hash.slice(1)] ? location.hash.slice(1) : '';
   if (!inicial) { try { inicial = localStorage.getItem('reto-vista') || ''; } catch (e) { inicial = ''; } }
 
   document.addEventListener('visibilitychange', () => {
