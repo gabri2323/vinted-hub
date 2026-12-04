@@ -167,6 +167,22 @@
   .tr b{ color:var(--verde); font-variant-numeric:tabular-nums; white-space:nowrap; }
   .tr.tarde .tx{ color:var(--rojo); }
   .tr.hecho{ opacity:.55; }
+  /* 🏁 Primer saldo y saldo de cada banco (2026-12-04) */
+  .primer{ border-color:var(--amarillo) !important; }
+  .saldo{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px; margin-top:8px; font-size:13px; color:var(--suave); }
+  .saldo b.cant{ font-size:17px; color:var(--texto); font-variant-numeric:tabular-nums; }
+  .saldo small{ flex-basis:100%; color:var(--tenue); font-size:12px; }
+  .saldo.revisar{ box-shadow:inset 3px 0 0 var(--amarillo); padding-left:8px; }
+  .saldo .sin{ color:var(--amarillo); font-weight:600; }
+  .saldo input{ width:110px; font:inherit; color:var(--texto); background:var(--panel2); border:1px solid var(--borde); border-radius:10px; padding:5px 8px; }
+  .cuadre{ font-size:12px; margin-top:4px; color:var(--tenue); }
+  .cuadre b.mal{ color:var(--rojo); } .cuadre b.bien{ color:var(--verde); }
+  .falta{ display:flex; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--borde); font-size:14px; }
+  .falta:first-child{ border-top:0; }
+  .falta .tx{ flex:1; min-width:0; overflow-wrap:anywhere; }
+  .falta .tx small{ display:block; color:var(--tenue); font-size:12px; font-family:var(--mono); }
+  .enbancos{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:12px; font-size:14px; }
+  .enbancos b{ font-size:18px; color:var(--verde); font-variant-numeric:tabular-nums; }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -315,10 +331,28 @@
       <p class="aviso" id="f-aviso" hidden></p>
     </section>
 
+    <!-- 🏁 PRIMER SALDO (2026-12-04): «supongo que en primera instancia tendré que enviarte cuánto tengo en cada cuenta
+         ahora mismo para que a partir de ahí puedas trabajar». Sale mientras haya bancos sin saldo. -->
+    <section aria-labelledby="t-fsaldo" id="s-fsaldo" class="primer" hidden>
+      <h2 id="t-fsaldo">🏁 Primer saldo · ¿cuánto tienes en cada cuenta?</h2>
+      <p class="nota" style="margin-top:0">Manda una <b>captura de la app de cada banco</b> en la que se vea el saldo (la
+        pantalla de inicio vale). Gemini lee el banco, los últimos números de la cuenta y el saldo, y lo apunta. A partir
+        de ahí el saldo se mueve solo con lo que entra y sale, y cuando mandes otra se ve lo que se fue sin apuntar.</p>
+      <div id="f-faltan"></div>
+      <div class="entrada" style="margin-top:10px">
+        <input type="file" id="s-fotos" accept="image/*" multiple aria-label="Capturas del saldo de tus bancos">
+        <button type="button" class="prim" id="s-enviar">📷 Enviar capturas del saldo</button>
+      </div>
+      <p class="nota">Puedes elegir <b>varias a la vez</b>: Gemini adivina de qué banco es cada una (y añade los bancos que
+        falten). Con el 📷 de cada banco va directa a ese banco.</p>
+    </section>
+    <input type="file" id="s-uno" accept="image/*" hidden aria-hidden="true" tabindex="-1">
+
     <section aria-labelledby="t-fmes">
       <h2 id="t-fmes">Este mes</h2>
       <div class="tres" id="f-resumen"><div class="dato"><span class="lab">Entró</span><b>…</b></div></div>
       <div class="cats" id="f-cats"></div>
+      <div class="enbancos" id="f-enbancos" hidden></div>
     </section>
 
     <section aria-labelledby="t-fcap">
@@ -357,11 +391,14 @@
     </section>
 
     <section aria-labelledby="t-fbancos">
-      <h2 id="t-fbancos">🏦 Bancos · ¿llegó lo de Vinted? <span id="f-porllegar"></span></h2>
+      <h2 id="t-fbancos">🏦 Bancos · saldo y lo de Vinted <span id="f-porllegar"></span></h2>
       <div id="f-bancos"><p class="vacio">…</p></div>
       <div class="entrada" style="margin-top:10px">
         <div class="dos"><input id="b-nombre" type="text" maxlength="40" placeholder="Otro banco que uses"><button type="button" id="b-add">Añadir</button></div>
+        <select id="b-wallet" aria-label="Banco de la tarjeta de Google Wallet"></select>
       </div>
+      <p class="nota">El saldo de cada banco se mueve solo desde su captura: + lo de Vinted cuando le das a ✓ Llegó,
+        − lo que pagas con Google Wallet (si eliges abajo su banco) y lo de las capturas de transferencias.</p>
     </section>
 
     <section aria-labelledby="t-fapp">
@@ -753,6 +790,18 @@
         return '<div class="cat"><span>' + esc(k.ico) + '</span><span>' + esc(k.nombre) + '</span><b>' + fmt(c.total) + '</b>'
           + '<div class="bar"><i style="width:' + (c.total / tope * 100).toFixed(1) + '%"></i></div></div>'; }).join(''));
 
+    // 🏁 Lo que hay en los bancos y el aviso de primer saldo (mientras falte alguno).
+    const todos = (fin.bancos || []).filter(b => b.k);
+    const faltan = todos.filter(b => !b.saldo);
+    $('s-fsaldo').hidden = !(faltan.length || !todos.length);
+    pintar('f-faltan', faltan.map(b => '<div class="falta"><span>🏦</span><span class="tx"><b>' + esc(b.nombre || 'Banco sin nombre') + '</b>'
+      + (b.iban || b.cuentas.length ? '<small>' + esc([b.iban, b.cuentas.join(' · ')].filter(Boolean).join(' · ')) + '</small>' : '') + '</span>'
+      + '<button type="button" class="mini verde" data-fin="saldofoto" data-k="' + esc(b.k) + '">📷 Su saldo</button></div>').join('')
+      + (todos.length - faltan.length ? '<p class="nota">✓ Ya tienen saldo ' + (todos.length - faltan.length) + ' de ' + todos.length + '.</p>' : ''));
+    const eb = $('f-enbancos');
+    eb.hidden = !r.con_saldo;
+    if (r.con_saldo) pintar('f-enbancos', '<span>🏦 En tus bancos <small class="nota">(' + r.con_saldo + ' de ' + todos.length + ' con saldo)</small></span><b>' + fmt(r.en_bancos) + '</b>');
+
     $('f-revisar').textContent = fin.revisar ? '· ' + fin.revisar + ' por revisar' : '';
     const movs = fin.movimientos || [];
     pintar('f-movs', movs.length ? movs.map(m => {
@@ -789,10 +838,27 @@
         + '</span><b>+' + fmt(t.amount) + '</b>'
         + (hecho ? '<button type="button" class="mini" data-fin="nollego" data-gen="' + esc(t.gen) + '" aria-label="No llegó">↩</button>'
                  : '<button type="button" class="mini verde" data-fin="llego" data-gen="' + esc(t.gen) + '">✓ Llegó</button>') + '</div>';
+      const s = b.saldo, eu = n => (n < 0 ? '−' : '') + fmt(Math.abs(n));
+      const saldo = !b.k ? '' : s
+        ? '<div class="saldo' + (s.revisar ? ' revisar' : '') + '">💰 <b class="cant">' + eu(s.estimado) + '</b>'
+          + (s.revisar ? '<span class="sin">¿es este banco y este saldo?</span><button type="button" class="mini verde" data-fin="saldook" data-k="' + esc(b.k) + '">✓ Sí</button>' : '')
+          + '<button type="button" class="mini" data-fin="saldofoto" data-k="' + esc(b.k) + '" aria-label="Mandar otra captura del saldo">📷</button>'
+          + '<button type="button" class="mini" data-fin="saldomano" data-k="' + esc(b.k) + '" aria-label="Escribir el saldo">✎</button>'
+          + '<small>' + (s.n ? 'estimado: ' + fmt(s.saldo) + ' de la captura del ' + esc(diaCorto(s.dia)) + (s.hora ? ' ' + esc(s.hora) : '')
+                + (s.entra ? ' + ' + fmt(s.entra) : '') + (s.sale ? ' − ' + fmt(s.sale) : '')
+              : (s.origen === 'captura' ? 'captura del ' : 'apuntado el ') + esc(diaCorto(s.dia)) + (s.hora ? ' ' + esc(s.hora) : '')) + '</small></div>'
+          + (s.cuadre ? '<div class="cuadre">Del ' + esc(diaCorto(s.cuadre.desde)) + ' al ' + esc(diaCorto(s.cuadre.hasta)) + ': '
+              + (Math.abs(s.cuadre.diferencia) < 0.01 ? '<b class="bien">cuadró con lo apuntado ✓</b>'
+                 : '<b class="' + (s.cuadre.diferencia < 0 ? 'mal' : 'bien') + '">' + (s.cuadre.diferencia < 0 ? 'se fueron ' : 'entraron ')
+                   + fmt(Math.abs(s.cuadre.diferencia)) + '</b> sin apuntar') + '</div>' : '')
+        : '<div class="saldo"><span class="sin">Sin saldo todavía</span>'
+          + '<button type="button" class="mini verde" data-fin="saldofoto" data-k="' + esc(b.k) + '">📷 Su saldo</button>'
+          + '<button type="button" class="mini" data-fin="saldomano" data-k="' + esc(b.k) + '" aria-label="Escribir el saldo">✎</button></div>';
       return '<div class="banco"><div class="cab"><span>' + (b.k ? '🏦' : '❔') + '</span>'
         + (b.k ? '<input data-banco="' + esc(b.k) + '" value="' + esc(b.nombre) + '" maxlength="40" placeholder="¿Qué banco es?" aria-label="Nombre del banco">'
                : '<b style="flex:1">' + esc(b.nombre) + '</b>')
-        + (b.iban ? '<span class="iban">' + esc(b.iban) + '</span>' : '') + '</div>'
+        + (b.iban ? '<span class="iban">' + esc(b.iban) + '</span>' : '') + (b.wallet ? '<span title="Google Wallet paga con este">💳</span>' : '') + '</div>'
+        + saldo
         + (b.cuentas && b.cuentas.length ? '<p class="nota" style="margin:4px 0 0">Vinted paga aquí: ' + esc(b.cuentas.join(' · ')) + '</p>' : '')
         + (b.k ? '' : [...new Set((b.pendientes || []).map(t => t.cuenta))].map(c => '<select data-asignar="' + esc(c) + '" aria-label="Banco al que paga ' + esc(c) + '">'
             + '<option value="">' + esc(c) + ' paga a… (elige su banco)</option>'
@@ -801,6 +867,13 @@
         + (b.pendientes || []).map(t => tr(t, false)).join('') + (b.llegadas || []).slice(0, 3).map(t => tr(t, true)).join('') + '</div>';
     }).join('') : '<p class="vacio">Aún no hay bancos. El PC añade solos los bancos a los que paga Vinted.</p>');
     $('f-porllegar').textContent = porLlegar > 0.004 ? '· ' + fmt(porLlegar) + ' por llegar' : '';
+    const bw = $('b-wallet');
+    if (bw !== document.activeElement) {
+      const wk = (todos.find(b => b.wallet) || {}).k || '';
+      const html = '<option value="">💳 Google Wallet paga con… (elige su banco)</option>'
+        + todos.map(b => '<option value="' + esc(b.k) + '"' + (b.k === wk ? ' selected' : '') + '>💳 Wallet paga con ' + esc(b.nombre || b.iban || 'banco sin nombre') + '</option>').join('');
+      if (pintado['b-wallet'] !== html) { bw.innerHTML = html; pintado['b-wallet'] = html; }
+    }
     pintarPedidas();
   }
 
@@ -821,6 +894,16 @@
       mandar('fin_categoria', { tipo, k, categoria: cat, motivo }, '✓ Corregir ' + (catDe(cat) ? catDe(cat).nombre : cat));
     } else if (a === 'llego' || a === 'nollego') {
       mandar('fin_llego', { gen: el.dataset.gen, llego: a === 'llego' }, a === 'llego' ? '✓ Llegó la transferencia' : '↩ No llegó');
+    } else if (a === 'saldofoto') {            // 📷 el saldo de ESTE banco
+      $('s-uno').dataset.banco = el.dataset.k; $('s-uno').value = ''; $('s-uno').click();
+    } else if (a === 'saldook') {
+      mandar('fin_saldo', { k: el.dataset.k, ok: true }, '✓ Saldo de ' + nombreBanco(el.dataset.k));
+    } else if (a === 'saldomano') {
+      const v = prompt('¿Cuánto tienes ahora en ' + nombreBanco(el.dataset.k) + '? (ej. 1234,56)');
+      if (v == null) return;
+      const n = parseFloat(String(v).replace(/\./g, (m, i, t) => (t.indexOf(',') >= 0 ? '' : m)).replace(',', '.'));
+      if (!isFinite(n)) { alert('Eso no es un número'); return; }
+      mandar('fin_saldo', { k: el.dataset.k, saldo: Math.round(n * 100) / 100 }, '🏦 ' + nombreBanco(el.dataset.k) + ': ' + fmt(n));
     }
   });
   document.addEventListener('change', ev => {
@@ -835,6 +918,11 @@
       if (nombre) mandar('fin_banco', { k: el.dataset.banco, nombre }, '🏦 Nombre: ' + nombre);
       el.blur();
     }
+  });
+  function nombreBanco(k) { const b = ((fin && fin.bancos) || []).find(x => x.k === k); return b ? (b.nombre || b.iban || 'el banco') : 'el banco'; }
+  $('b-wallet').addEventListener('change', ev => {
+    const k = ev.target.value; ev.target.blur();
+    if (k) mandar('fin_banco', { k, wallet: true }, '💳 Wallet paga con ' + nombreBanco(k));
   });
   $('m-tipo').addEventListener('change', () => { pintado['m-cat'] = ''; $('m-cat').innerHTML = opcionesCat($('m-tipo').value); });
   $('m-enviar').addEventListener('click', () => {
@@ -871,28 +959,58 @@
     $('f-prev').hidden = !f;
     if (f) $('f-prev').src = URL.createObjectURL(f);
   });
+  // Sube UNA captura al hub; el PC la baja y la lee con Gemini. extra: {motivo} o {tipo:'saldo'[, banco]}.
+  async function subirCaptura(file, extra, texto) {
+    const p = { id: nuevaId(), texto, en: Date.now(), fin: true };
+    pedidas.unshift(p); if (pedidas.length > 12) pedidas.pop();
+    pintarPedidas();
+    try {
+      const imagen = await reducir(file);
+      const r = await fetch('/api/finanzas', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ c: C, imagen }, extra)) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      p.id = j.id;                    // la orden del PC lleva la id de la captura: su resultado vuelve en «hechas»
+      return true;
+    } catch (e) {
+      p.error = 'no se pudo subir (' + e.message + ')';
+      return false;
+    } finally { pintarPedidas(); }
+  }
+  function despuesDeSubir() { hola(); setTimeout(leerControl, 4000); setTimeout(leerControl, 12000); setTimeout(leerControl, 25000); }
   $('f-enviar').addEventListener('click', async () => {
     const f = $('f-foto').files[0];
     if (!f) { $('f-foto').click(); return; }
     const motivo = $('f-motivo').value.trim();
     const btn = $('f-enviar'); btn.disabled = true; btn.textContent = 'Subiendo…';
-    const p = { id: nuevaId(), texto: '📷 Captura' + (motivo ? ': ' + motivo.slice(0, 40) : ''), en: Date.now(), fin: true };
-    pedidas.unshift(p); if (pedidas.length > 12) pedidas.pop();
-    pintarPedidas();
-    try {
-      const imagen = await reducir(f);
-      const r = await fetch('/api/finanzas', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ c: C, imagen, motivo }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
-      p.id = j.id;                    // la orden del PC lleva la id de la captura: su resultado vuelve en «hechas»
+    if (await subirCaptura(f, { motivo }, '📷 Captura' + (motivo ? ': ' + motivo.slice(0, 40) : ''))) {
       $('f-foto').value = ''; $('f-motivo').value = ''; $('f-prev').hidden = true;
-      hola(); setTimeout(leerControl, 4000); setTimeout(leerControl, 12000);
-    } catch (e) {
-      p.error = 'no se pudo subir (' + e.message + ')';
+      despuesDeSubir();
     }
     btn.disabled = false; btn.textContent = 'Enviar captura';
-    pintarPedidas();
+  });
+  // 🏁 Saldo: varias capturas a la vez (Gemini adivina el banco) o una desde el 📷 de un banco (va a ese banco).
+  $('s-fotos').addEventListener('change', () => {
+    const n = $('s-fotos').files.length;
+    $('s-enviar').textContent = n ? '📷 Enviar ' + n + (n === 1 ? ' captura' : ' capturas') + ' del saldo' : '📷 Enviar capturas del saldo';
+  });
+  $('s-enviar').addEventListener('click', async () => {
+    const fs = [...$('s-fotos').files];
+    if (!fs.length) { $('s-fotos').click(); return; }
+    const btn = $('s-enviar'); btn.disabled = true;
+    let ok = 0;
+    for (let i = 0; i < fs.length; i++) {
+      btn.textContent = 'Subiendo ' + (i + 1) + ' de ' + fs.length + '…';
+      if (await subirCaptura(fs[i], { tipo: 'saldo' }, '🏁 Saldo · captura ' + (i + 1) + (fs.length > 1 ? ' de ' + fs.length : ''))) ok++;
+    }
+    $('s-fotos').value = ''; btn.disabled = false; btn.textContent = '📷 Enviar capturas del saldo';
+    if (ok) despuesDeSubir();
+  });
+  $('s-uno').addEventListener('change', async () => {
+    const f = $('s-uno').files[0], k = $('s-uno').dataset.banco || '';
+    if (!f || !k) return;
+    if (await subirCaptura(f, { tipo: 'saldo', banco: k }, '🏁 Saldo de ' + nombreBanco(k))) despuesDeSubir();
+    $('s-uno').value = '';
   });
 
   const VISTAS = { reto: '🏠 Reto casa', control: '🎮 Control', finanzas: '💳 Finanzas' };

@@ -5,7 +5,9 @@
 // caracteres), así que va aparte: aquí se guarda y se deja en la cola del Control una orden `fin_captura` {id, motivo}.
 //
 //   Cara del móvil (con la clave del enlace en `c`, la misma del Control):
-//     POST   /api/finanzas {c, imagen: "data:image/jpeg;base64,…", motivo}   -> {ok, id}
+//     POST   /api/finanzas {c, imagen: "data:image/jpeg;base64,…", motivo[, tipo, banco]}   -> {ok, id}
+//            tipo «saldo» (🏁 Primer saldo, 2026-12-04): la captura es la app del banco y Gemini lee el SALDO de cada
+//            cuenta; con `banco` (la clave de un banco de la lista) es el saldo de ESE banco.
 //   Cara del PC (cabecera x-hub-token):
 //     GET    /api/finanzas?id=ID     -> {ok, imagen, motivo}   (la baja para que Gemini la lea)
 //     DELETE /api/finanzas?id=ID     -> la borra (ya apuntada). Si no, se borra sola a los 7 días.
@@ -16,6 +18,7 @@ import { checkToken, fail } from '../lib/auth.js';
 
 const ID = /^[A-Za-z0-9_-]{4,40}$/;
 const IMAGEN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const BANCO = /^[A-Za-z0-9_-]{1,60}$/;
 const MAX_IMAGEN = 3500000;      // ~2,6 MB de imagen; la web la reduce antes (suele quedar en 300-700 KB)
 
 export default async function handler(req, res) {
@@ -34,7 +37,8 @@ export default async function handler(req, res) {
       }
       const d = await finCapturaLeer(id);
       if (!d) return res.status(404).json({ ok: false, error: 'esa captura ya no está' });
-      return res.status(200).json({ ok: true, imagen: d.imagen, motivo: d.motivo || '', en: d.en });
+      return res.status(200).json({ ok: true, imagen: d.imagen, motivo: d.motivo || '', en: d.en,
+                                    tipo: d.tipo || '', banco: d.banco || '' });
     }
 
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'método no permitido' });
@@ -49,8 +53,10 @@ export default async function handler(req, res) {
     if (imagen.length > MAX_IMAGEN) return res.status(413).json({ ok: false, error: 'la captura es demasiado grande' });
     if (!IMAGEN.test(imagen)) return res.status(400).json({ ok: false, error: 'falta la captura (jpg, png o webp)' });
     const motivo = String(b.motivo || '').trim().slice(0, 300);
+    const tipo = b.tipo === 'saldo' ? 'saldo' : '';
+    const banco = tipo && BANCO.test(String(b.banco || '')) ? String(b.banco) : '';
     const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    await finCapturaGuardar(id, imagen, motivo);
+    await finCapturaGuardar(id, imagen, motivo, { tipo, banco });
     return res.status(200).json({ ok: true, id });
   } catch (e) {
     fail(res, e);
