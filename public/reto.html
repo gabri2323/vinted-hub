@@ -750,7 +750,7 @@
   // Pinta foto.finanzas (app/finanzas_movil.py foto()). Una caja no se repinta si no cambió o si estás escribiendo
   // dentro (la foto llega cada 5 s); lo desplegado se recuerda.
   const pintado = {};
-  function pintar(id, html) {
+  function pintarCaja(id, html) {   // (no «pintar»: ese nombre es el del Reto, arriba, y lo pisaba)
     const el = $(id);
     if (!el || pintado[id] === html) return;
     const foco = document.activeElement;
@@ -780,11 +780,11 @@
     $('f-aviso').hidden = !aviso; $('f-aviso').textContent = aviso;
     if (!fin || fin.error) { pintarPedidas(); return; }
     const r = fin.resumen || {};
-    pintar('f-resumen', '<div class="dato"><span class="lab">Entró</span><b>' + fmt(r.entro) + '</b></div>'
+    pintarCaja('f-resumen', '<div class="dato"><span class="lab">Entró</span><b>' + fmt(r.entro) + '</b></div>'
       + '<div class="dato"><span class="lab">Salió</span><b>' + fmt(r.salio) + '</b></div>'
       + '<div class="dato"><span class="lab">Queda</span><b style="color:var(--' + (r.queda < 0 ? 'rojo' : 'verde') + ')">' + fmt(r.queda) + '</b></div>');
     const cats = fin.por_categoria || [], tope = Math.max(1, ...cats.map(c => c.total));
-    pintar('f-cats', (r.fuera ? '<p class="nota" style="margin:0">De Vinted ' + fmt(r.vinted) + ' · de fuera ' + fmt(r.fuera)
+    pintarCaja('f-cats', (r.fuera ? '<p class="nota" style="margin:0">De Vinted ' + fmt(r.vinted) + ' · de fuera ' + fmt(r.fuera)
         + (r.deudas ? ' · a deudas ' + fmt(r.deudas) : '') + '</p>' : '')
       + cats.map(c => { const k = catDe(c.categoria) || { ico: '➕', nombre: c.categoria };
         return '<div class="cat"><span>' + esc(k.ico) + '</span><span>' + esc(k.nombre) + '</span><b>' + fmt(c.total) + '</b>'
@@ -794,17 +794,17 @@
     const todos = (fin.bancos || []).filter(b => b.k);
     const faltan = todos.filter(b => !b.saldo);
     $('s-fsaldo').hidden = !(faltan.length || !todos.length);
-    pintar('f-faltan', faltan.map(b => '<div class="falta"><span>🏦</span><span class="tx"><b>' + esc(b.nombre || 'Banco sin nombre') + '</b>'
+    pintarCaja('f-faltan', faltan.map(b => '<div class="falta"><span>🏦</span><span class="tx"><b>' + esc(b.nombre || 'Banco sin nombre') + '</b>'
       + (b.iban || b.cuentas.length ? '<small>' + esc([b.iban, b.cuentas.join(' · ')].filter(Boolean).join(' · ')) + '</small>' : '') + '</span>'
       + '<button type="button" class="mini verde" data-fin="saldofoto" data-k="' + esc(b.k) + '">📷 Su saldo</button></div>').join('')
       + (todos.length - faltan.length ? '<p class="nota">✓ Ya tienen saldo ' + (todos.length - faltan.length) + ' de ' + todos.length + '.</p>' : ''));
     const eb = $('f-enbancos');
     eb.hidden = !r.con_saldo;
-    if (r.con_saldo) pintar('f-enbancos', '<span>🏦 En tus bancos <small class="nota">(' + r.con_saldo + ' de ' + todos.length + ' con saldo)</small></span><b>' + fmt(r.en_bancos) + '</b>');
+    if (r.con_saldo) pintarCaja('f-enbancos', '<span>🏦 En tus bancos <small class="nota">(' + r.con_saldo + ' de ' + todos.length + ' con saldo)</small></span><b>' + fmt(r.en_bancos) + '</b>');
 
     $('f-revisar').textContent = fin.revisar ? '· ' + fin.revisar + ' por revisar' : '';
     const movs = fin.movimientos || [];
-    pintar('f-movs', movs.length ? movs.map(m => {
+    pintarCaja('f-movs', movs.length ? movs.map(m => {
       const ing = m.tipo === 'ingreso', k = m.tipo + ':' + m.k;
       const cat = ing ? { ico: '💰', nombre: m.categoria || 'ingreso' } : (catDe(m.categoria) || { ico: '➕', nombre: m.categoria || 'sin categoría' });
       const abierto = abiertos.has(k) || m.revisar;
@@ -831,7 +831,7 @@
 
     let porLlegar = 0;
     const bancos = fin.bancos || [];
-    pintar('f-bancos', bancos.length ? bancos.map(b => {
+    pintarCaja('f-bancos', bancos.length ? bancos.map(b => {
       porLlegar += b.pendiente || 0;
       const tr = (t, hecho) => '<div class="tr' + (hecho ? ' hecho' : t.tarde ? ' tarde' : '') + '"><span class="tx">' + esc(diaCorto(t.dia)) + ' · ' + esc(t.cuenta)
         + (hecho ? ' · ✓ llegó ' + esc(diaCorto(t.llego)) : t.tarde ? ' · ⚠ hace ' + t.dias + ' días' : t.dias ? ' · hace ' + t.dias + (t.dias === 1 ? ' día' : ' días') : ' · hoy')
