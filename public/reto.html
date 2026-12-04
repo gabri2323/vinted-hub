@@ -797,7 +797,10 @@
     pintarCaja('f-faltan', faltan.map(b => '<div class="falta"><span>🏦</span><span class="tx"><b>' + esc(b.nombre || 'Banco sin nombre') + '</b>'
       + (b.iban || b.cuentas.length ? '<small>' + esc([b.iban, b.cuentas.join(' · ')].filter(Boolean).join(' · ')) + '</small>' : '') + '</span>'
       + '<button type="button" class="mini verde" data-fin="saldofoto" data-k="' + esc(b.k) + '">📷 Su saldo</button></div>').join('')
-      + (todos.length - faltan.length ? '<p class="nota">✓ Ya tienen saldo ' + (todos.length - faltan.length) + ' de ' + todos.length + '.</p>' : ''));
+      + (todos.length - faltan.length ? '<p class="nota">✓ Ya tienen saldo ' + (todos.length - faltan.length) + ' de ' + todos.length + '.</p>' : '')
+      // (2026-12-04, «te voy a pasar solo las cuentas que tienen dinero») los que no mandes: 0 € de una vez. Si su
+      // captura aún se está leyendo, no pasa nada: una captura siempre gana a este 0 € (app/finanzas_movil.py).
+      + (faltan.length ? '<button type="button" class="mini" data-fin="saldoceros" style="margin-top:8px">💤 Los que faltan no tienen dinero · 0 €</button>' : ''));
     const eb = $('f-enbancos');
     eb.hidden = !r.con_saldo;
     if (r.con_saldo) pintarCaja('f-enbancos', '<span>🏦 En tus bancos <small class="nota">(' + r.con_saldo + ' de ' + todos.length + ' con saldo)</small></span><b>' + fmt(r.en_bancos) + '</b>');
@@ -898,6 +901,13 @@
       $('s-uno').dataset.banco = el.dataset.k; $('s-uno').value = ''; $('s-uno').click();
     } else if (a === 'saldook') {
       mandar('fin_saldo', { k: el.dataset.k, ok: true }, '✓ Saldo de ' + nombreBanco(el.dataset.k));
+    } else if (a === 'saldoceros') {           // 💤 los bancos que no mandaste: 0 € (una captura después lo sustituye)
+      const faltan = ((fin && fin.bancos) || []).filter(b => b.k && !b.saldo);
+      if (!faltan.length) return;
+      if (!confirmar('¿Poner a 0 € ' + (faltan.length === 1 ? 'este banco' : 'estos ' + faltan.length + ' bancos') + '?\n\n'
+        + faltan.map(b => '· ' + nombreBanco(b.k)).join('\n')
+        + '\n\nSi luego mandas la captura de alguno, la captura manda.')) return;
+      faltan.forEach(b => mandar('fin_saldo', { k: b.k, cero: true }, '💤 ' + nombreBanco(b.k) + ': 0 €'));
     } else if (a === 'saldomano') {
       const v = prompt('¿Cuánto tienes ahora en ' + nombreBanco(el.dataset.k) + '? (ej. 1234,56)');
       if (v == null) return;
