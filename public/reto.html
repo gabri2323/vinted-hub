@@ -12,6 +12,9 @@
   mismos que la pestaña Reto casa del panel). Sin el token del enlace (?t=…) no se ve nada. Nada de aquí escribe.
   (2026-11-29) Con el MISMO enlace sale además la pestaña 🎮 Control: el mando a distancia del PC,
   que sí deja órdenes (POST /api/control); el PC solo hace las de su lista (app/control_movil.py).
+  (2026-12-04) Y la pestaña 💳 Finanzas: lo que gastas (avisos de Google Wallet que reenvía la app «Sol Finanzas»),
+  capturas de transferencias con su motivo (POST /api/finanzas; las lee Gemini en el PC), apuntes a mano, corregir
+  categorías y confirmar en qué banco llegó cada transferencia de Vinted. Los datos los sube el PC en su foto del Control.
 -->
 <style>
   :root{
@@ -125,6 +128,45 @@
   select{ font:inherit; color:var(--texto); background:var(--panel2); border:1px solid var(--borde); border-radius:12px; padding:7px 10px; max-width:100%; }
   .aviso{ font-size:13px; color:var(--amarillo); margin:10px 0 0; }
   details summary{ cursor:pointer; }
+  /* 💳 Pestaña Finanzas (2026-12-04) */
+  #f-resumen .dato b{ font-size:16px; white-space:nowrap; }
+  .entrada{ display:flex; flex-direction:column; gap:8px; }
+  .entrada input, .entrada textarea, .entrada select{ font:inherit; color:var(--texto); background:var(--panel2); border:1px solid var(--borde);
+    border-radius:12px; padding:9px 11px; width:100%; min-width:0; }
+  .entrada textarea{ resize:vertical; min-height:56px; }
+  .entrada .dos{ display:flex; gap:8px; } .entrada .dos > *{ flex:1; }
+  .entrada button.prim{ background:var(--acento); border-color:var(--acento); color:#fff; font-weight:700; border-radius:12px; padding:10px; }
+  .entrada button.prim:disabled{ opacity:.5; }
+  .captura-prev{ max-height:160px; max-width:100%; border-radius:10px; object-fit:contain; align-self:flex-start; }
+  .cats{ display:flex; flex-direction:column; gap:7px; margin-top:12px; }
+  .cat{ display:grid; grid-template-columns:auto 1fr auto; gap:4px 8px; align-items:center; font-size:13px; }
+  .cat .bar{ grid-column:1 / -1; height:6px; border-radius:999px; background:var(--panel2); overflow:hidden; }
+  .cat .bar i{ display:block; height:100%; background:var(--rojo); border-radius:999px; }
+  .mov{ padding:9px 0; border-top:1px solid var(--borde); }
+  .mov:first-child{ border-top:0; }
+  .mov .cab{ display:flex; align-items:center; gap:10px; }
+  .mov .ic{ font-size:18px; width:24px; text-align:center; flex:0 0 auto; }
+  .mov .tx{ flex:1; min-width:0; font-size:14px; overflow-wrap:anywhere; }
+  .mov .tx small{ display:block; color:var(--tenue); font-size:12px; }
+  .mov .imp{ font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--rojo); }
+  .mov.ing .imp{ color:var(--verde); }
+  .mov.prev{ opacity:.7; }
+  .mov.revisar{ box-shadow:inset 3px 0 0 var(--amarillo); padding-left:8px; }
+  .mov details{ margin-top:6px; }
+  .mov details summary{ font-size:12px; color:var(--tenue); }
+  .mov details[open] summary{ margin-bottom:8px; }
+  .mov .mot{ display:block; color:var(--suave); font-size:12px; font-style:italic; }
+  .banco{ padding:10px 0; border-top:1px solid var(--borde); }
+  .banco:first-child{ border-top:0; }
+  .banco .cab{ display:flex; align-items:center; gap:8px; }
+  .banco .cab input{ flex:1; min-width:0; font:inherit; font-weight:700; color:var(--texto); background:transparent; border:1px dashed var(--borde); border-radius:10px; padding:6px 9px; }
+  .banco .cab input::placeholder{ color:var(--amarillo); font-weight:600; }
+  .banco .iban{ font-family:var(--mono); font-size:12px; color:var(--tenue); white-space:nowrap; }
+  .tr{ display:flex; align-items:center; gap:8px; padding:6px 0 0; font-size:13px; }
+  .tr .tx{ flex:1; min-width:0; overflow-wrap:anywhere; color:var(--suave); }
+  .tr b{ color:var(--verde); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .tr.tarde .tx{ color:var(--rojo); }
+  .tr.hecho{ opacity:.55; }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -134,6 +176,7 @@
   <nav class="pestanas" id="pestanas" hidden>
     <button type="button" data-v="reto" class="on">🏠 Reto</button>
     <button type="button" data-v="control">🎮 Control</button>
+    <button type="button" data-v="finanzas">💳 Finanzas</button>
   </nav>
   <div id="v-reto" style="display:contents">
 
@@ -261,6 +304,71 @@
         <button type="button" class="inter" id="i-emergencia"><b>…</b><small>Parada de emergencia de Sol</small></button>
         <button type="button" class="inter" id="i-motor"><b>…</b><small>Motor de publicaciones</small></button>
       </div>
+    </section>
+  </div>
+
+  <!-- 💳 FINANZAS (2026-12-04): lo que entra y sale, los avisos de Wallet, las capturas y los bancos. Lo pinta la foto
+       que sube el PC (finanzas) y lo que pulses va al PC como órdenes fin_* (o la captura por /api/finanzas). -->
+  <div id="v-finanzas" style="display:contents" hidden>
+    <section>
+      <div class="conexion"><span class="punto" id="f-punto"></span><span id="f-conexion">Conectando con el PC…</span></div>
+      <p class="aviso" id="f-aviso" hidden></p>
+    </section>
+
+    <section aria-labelledby="t-fmes">
+      <h2 id="t-fmes">Este mes</h2>
+      <div class="tres" id="f-resumen"><div class="dato"><span class="lab">Entró</span><b>…</b></div></div>
+      <div class="cats" id="f-cats"></div>
+    </section>
+
+    <section aria-labelledby="t-fcap">
+      <h2 id="t-fcap">📷 Subir una captura</h2>
+      <div class="entrada">
+        <input type="file" id="f-foto" accept="image/*" aria-label="Captura de la transferencia o el pago">
+        <img id="f-prev" class="captura-prev" alt="Vista previa de la captura" hidden>
+        <textarea id="f-motivo" maxlength="300" placeholder="¿Por qué la hiciste? (ej. le devolví la cena a Laura)"></textarea>
+        <button type="button" class="prim" id="f-enviar">Enviar captura</button>
+      </div>
+      <p class="nota">El PC la lee con la IA (importe, fecha, a quién) y la apunta con tu motivo como gasto o ingreso.</p>
+    </section>
+
+    <section aria-labelledby="t-fped" id="s-fpedidas" hidden>
+      <h2 id="t-fped">📨 Lo que mandaste</h2>
+      <div id="f-pedidas"></div>
+    </section>
+
+    <section aria-labelledby="t-fmov">
+      <h2 id="t-fmov">Movimientos <span id="f-revisar"></span></h2>
+      <div id="f-movs"><p class="vacio">…</p></div>
+    </section>
+
+    <section aria-labelledby="t-fmano">
+      <h2 id="t-fmano">✍️ Apuntar a mano</h2>
+      <div class="entrada">
+        <div class="dos">
+          <select id="m-tipo" aria-label="Gasto o ingreso"><option value="gasto">💸 Gasto</option><option value="ingreso">💰 Ingreso</option></select>
+          <input id="m-imp" type="text" inputmode="decimal" maxlength="10" placeholder="€ (ej. 15,50)" aria-label="Importe en euros">
+        </div>
+        <input id="m-concepto" type="text" maxlength="60" placeholder="¿Qué? (ej. Gasolina)">
+        <select id="m-cat" aria-label="Categoría"></select>
+        <input id="m-motivo" type="text" maxlength="300" placeholder="Motivo (opcional)">
+        <button type="button" class="prim" id="m-enviar">Apuntar</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-fbancos">
+      <h2 id="t-fbancos">🏦 Bancos · ¿llegó lo de Vinted? <span id="f-porllegar"></span></h2>
+      <div id="f-bancos"><p class="vacio">…</p></div>
+      <div class="entrada" style="margin-top:10px">
+        <div class="dos"><input id="b-nombre" type="text" maxlength="40" placeholder="Otro banco que uses"><button type="button" id="b-add">Añadir</button></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-fapp">
+      <h2 id="t-fapp">📳 Avisos de Google Wallet</h2>
+      <p class="nota" style="margin-top:0">La app <b>Sol Finanzas</b> del móvil reenvía al PC cada aviso de Google Wallet:
+        se guarda y se apunta solo con su categoría. Lo que adivina la IA sale con una raya amarilla: tócalo y corrígelo
+        (aprende el comercio para la próxima). En la app pega este mismo enlace.</p>
     </section>
   </div>
 </main>
@@ -395,7 +503,7 @@
   async function mandar(accion, args, texto) {
     const id = nuevaId();
     if (texto) {
-      pedidas.unshift({ id, texto, en: Date.now() });
+      pedidas.unshift({ id, texto, en: Date.now(), fin: accion.startsWith('fin_') });
       if (pedidas.length > 12) pedidas.pop();
       pintarPedidas();
     }
@@ -412,24 +520,29 @@
   }
 
   function hola() {
-    if (vista !== 'control' || document.hidden || !C) return;
+    if (vista === 'reto' || document.hidden || !C) return;
     if (Date.now() - ultimoHola < 45000) return;
     ultimoHola = Date.now();
     mandar('hola', {}, '');
   }
 
   function pintarPedidas() {
-    const hechas = (foto && foto.hechas) || [];
     $('s-pedidas').hidden = !pedidas.length;
-    $('c-pedidas').innerHTML = pedidas.map(p => {
-      const h = hechas.find(x => x.id === p.id);
-      let cls = 'va', est = '⏳ esperando al PC…';
-      if (p.error) { cls = 'mal'; est = '✗ ' + p.error; }
-      else if (h && h.texto === 'en marcha…') { est = '⏳ en marcha…'; }
-      else if (h) { cls = h.ok ? 'ok' : 'mal'; est = (h.ok ? '✓ ' : '✗ ') + h.texto; }
-      else if (Date.now() - p.en > 11 * 60000) { cls = 'mal'; est = '✗ el PC no la recogió (¿apagado o sin red?)'; }
-      return '<div class="pedida ' + cls + '"><b>' + esc(p.texto) + '</b> · ' + esc(est) + '</div>';
-    }).join('');
+    $('c-pedidas').innerHTML = pedidas.map(htmlPedida).join('');
+    const fp = pedidas.filter(p => p.fin);          // las de 💳 Finanzas salen también en su pestaña
+    $('s-fpedidas').hidden = !fp.length;
+    $('f-pedidas').innerHTML = fp.map(htmlPedida).join('');
+  }
+  function htmlPedida(p) {
+    const h = ((foto && foto.hechas) || []).find(x => x.id === p.id);
+    let cls = 'va', est = '⏳ esperando al PC…';
+    if (p.error) { cls = 'mal'; est = '✗ ' + p.error; }
+    else if (h && h.texto === 'en marcha…') { est = '⏳ en marcha…'; }
+    else if (h) { cls = h.ok ? 'ok' : 'mal'; est = (h.ok ? '✓ ' : '✗ ') + h.texto; }
+    // Las de finanzas no caducan (el PC las hace al volver); las demás se tiran a los 10 min.
+    else if (p.fin && Date.now() - p.en > 11 * 60000) { est = '⏳ el PC la hará en cuanto vuelva a estar encendido'; }
+    else if (Date.now() - p.en > 11 * 60000) { cls = 'mal'; est = '✗ el PC no la recogió (¿apagado o sin red?)'; }
+    return '<div class="pedida ' + cls + '"><b>' + esc(p.texto) + '</b> · ' + esc(est) + '</div>';
   }
 
   function confirmar(texto) { return !texto || window.confirm(texto); }
@@ -455,8 +568,7 @@
         punto = 'mal'; txt = 'El PC no contesta desde las ' + fotoHora + ' (¿apagado o sin red?)';
       }
     }
-    $('c-punto').className = 'punto ' + punto;
-    $('c-conexion').textContent = txt;
+    ['c', 'f'].forEach(p => { $(p + '-punto').className = 'punto ' + punto; $(p + '-conexion').textContent = txt; });
   }
 
   function pintarControl() {
@@ -535,7 +647,7 @@
     if (!C) return;
     try {
       const r = await fetch('/api/control?c=' + encodeURIComponent(C), { cache: 'no-store' });
-      if (r.status === 404) { foto = null; fotoEn = 0; pintarControl(); return; }
+      if (r.status === 404) { foto = null; fotoEn = 0; pintarControl(); pintarFinanzas(); return; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'sin datos');
@@ -545,9 +657,12 @@
       fotoEn = Date.now() - (isFinite(desfase) ? Math.max(0, desfase) : 0);
       fotoHora = new Date(Date.parse(j.updated_at || '') || Date.now()).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
       pintarControl();
+      pintarFinanzas();
     } catch (e) {
-      $('c-punto').className = 'punto mal';
-      $('c-conexion').textContent = 'No pude leer el hub (' + e.message + '). Lo vuelvo a probar solo.';
+      ['c', 'f'].forEach(p => {
+        $(p + '-punto').className = 'punto mal';
+        $(p + '-conexion').textContent = 'No pude leer el hub (' + e.message + '). Lo vuelvo a probar solo.';
+      });
     }
   }
 
@@ -594,31 +709,217 @@
     mandar('guardia_ya', { estacion_id: Number(sel.value) }, '🛡 Mirar ventas de ' + sel.options[sel.selectedIndex].text);
   });
 
+  // ------------------------------------------------------------------------------------------- 💳 FINANZAS
+  // Pinta foto.finanzas (app/finanzas_movil.py foto()). Una caja no se repinta si no cambió o si estás escribiendo
+  // dentro (la foto llega cada 5 s); lo desplegado se recuerda.
+  const pintado = {};
+  function pintar(id, html) {
+    const el = $(id);
+    if (!el || pintado[id] === html) return;
+    const foco = document.activeElement;
+    if (foco && el.contains(foco) && /^(INPUT|SELECT|TEXTAREA)$/.test(foco.tagName)) return;
+    el.innerHTML = html; pintado[id] = html;
+  }
+  const abiertos = new Set();
+  document.addEventListener('toggle', ev => {
+    const d = ev.target;
+    if (d.tagName === 'DETAILS' && d.dataset.k) { if (d.open) abiertos.add(d.dataset.k); else abiertos.delete(d.dataset.k); }
+  }, true);
+  const ORIGEN = { wallet: '📳', captura: '📷', movil: '✍️', panel: '🖥️' };
+  const diaCorto = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? Number(m[3]) + ' ' + MESES[Number(m[2]) - 1] : ''; };
+  let fin = null;
+  function catDe(id) { return ((fin && fin.categorias) || []).find(c => c.id === id); }
+  function opcionesCat(tipo, sel) {
+    const lista = tipo === 'ingreso'
+      ? ((fin && fin.tipos_ingreso) || ['trading', 'venta', 'trabajo', 'regalo', 'otro']).map(t => ({ id: t, nombre: t[0].toUpperCase() + t.slice(1), ico: '💰' }))
+      : ((fin && fin.categorias) || []);
+    return lista.map(c => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.ico + ' ' + c.nombre) + '</option>').join('');
+  }
+
+  function pintarFinanzas() {
+    fin = foto && foto.finanzas;
+    const aviso = !foto ? '' : !fin ? '⚠ El panel del PC aún no sube las finanzas: hay que reiniciarlo con la versión nueva.'
+      : fin.error ? '⚠ ' + fin.error : '';
+    $('f-aviso').hidden = !aviso; $('f-aviso').textContent = aviso;
+    if (!fin || fin.error) { pintarPedidas(); return; }
+    const r = fin.resumen || {};
+    pintar('f-resumen', '<div class="dato"><span class="lab">Entró</span><b>' + fmt(r.entro) + '</b></div>'
+      + '<div class="dato"><span class="lab">Salió</span><b>' + fmt(r.salio) + '</b></div>'
+      + '<div class="dato"><span class="lab">Queda</span><b style="color:var(--' + (r.queda < 0 ? 'rojo' : 'verde') + ')">' + fmt(r.queda) + '</b></div>');
+    const cats = fin.por_categoria || [], tope = Math.max(1, ...cats.map(c => c.total));
+    pintar('f-cats', (r.fuera ? '<p class="nota" style="margin:0">De Vinted ' + fmt(r.vinted) + ' · de fuera ' + fmt(r.fuera)
+        + (r.deudas ? ' · a deudas ' + fmt(r.deudas) : '') + '</p>' : '')
+      + cats.map(c => { const k = catDe(c.categoria) || { ico: '➕', nombre: c.categoria };
+        return '<div class="cat"><span>' + esc(k.ico) + '</span><span>' + esc(k.nombre) + '</span><b>' + fmt(c.total) + '</b>'
+          + '<div class="bar"><i style="width:' + (c.total / tope * 100).toFixed(1) + '%"></i></div></div>'; }).join(''));
+
+    $('f-revisar').textContent = fin.revisar ? '· ' + fin.revisar + ' por revisar' : '';
+    const movs = fin.movimientos || [];
+    pintar('f-movs', movs.length ? movs.map(m => {
+      const ing = m.tipo === 'ingreso', k = m.tipo + ':' + m.k;
+      const cat = ing ? { ico: '💰', nombre: m.categoria || 'ingreso' } : (catDe(m.categoria) || { ico: '➕', nombre: m.categoria || 'sin categoría' });
+      const abierto = abiertos.has(k) || m.revisar;
+      return '<div class="mov' + (ing ? ' ing' : '') + (m.revisar ? ' revisar' : '') + (m.previsto ? ' prev' : '') + '">'
+        + '<div class="cab"><span class="ic">' + (ORIGEN[m.origen] || '•') + '</span><span class="tx"><b>' + esc(m.concepto || cat.nombre) + '</b>'
+        + '<small>' + (m.previsto ? '⏳ por cobrar' : esc(diaCorto(m.dia)) + (m.hora ? ' ' + esc(m.hora) : '')) + ' · ' + esc(cat.ico + ' ' + cat.nombre)
+        + (m.revisar ? ' · <span style="color:var(--amarillo)">¿está bien?</span>' : '') + '</small>'
+        + (m.motivo ? '<span class="mot">«' + esc(m.motivo) + '»</span>' : '') + '</span>'
+        + '<b class="imp">' + (ing ? '+' : '−') + fmt(m.amount) + '</b></div>'
+        + ('<details data-k="' + esc(k) + '"' + (abierto ? ' open' : '') + '><summary>Corregir</summary><div class="entrada">'
+          + '<select data-campo="cat">' + opcionesCat(m.tipo, m.categoria) + '</select>'
+          + '<input data-campo="motivo" type="text" maxlength="300" placeholder="Motivo" value="' + esc(m.motivo) + '">'
+          + '<div class="dos"><button type="button" data-fin="guardar" data-tipo="' + esc(m.tipo) + '" data-k="' + esc(m.k) + '">✓ Guardar</button>'
+          + '<button type="button" class="mini peligro" data-fin="borrar" data-tipo="' + esc(m.tipo) + '" data-k="' + esc(m.k) + '" data-nombre="' + esc(m.concepto) + '">🗑 Borrar</button></div>'
+          + '</div></details>')
+        + '</div>';
+    }).join('') : '<p class="vacio">Aún no hay movimientos en los últimos 60 días.</p>');
+
+    const mcat = $('m-cat');
+    if (mcat !== document.activeElement) {
+      const html = opcionesCat($('m-tipo').value);
+      if (pintado['m-cat'] !== html) { const v = mcat.value; mcat.innerHTML = html; pintado['m-cat'] = html; if (v) mcat.value = v; }
+    }
+
+    let porLlegar = 0;
+    const bancos = fin.bancos || [];
+    pintar('f-bancos', bancos.length ? bancos.map(b => {
+      porLlegar += b.pendiente || 0;
+      const tr = (t, hecho) => '<div class="tr' + (hecho ? ' hecho' : t.tarde ? ' tarde' : '') + '"><span class="tx">' + esc(diaCorto(t.dia)) + ' · ' + esc(t.cuenta)
+        + (hecho ? ' · ✓ llegó ' + esc(diaCorto(t.llego)) : t.tarde ? ' · ⚠ hace ' + t.dias + ' días' : t.dias ? ' · hace ' + t.dias + (t.dias === 1 ? ' día' : ' días') : ' · hoy')
+        + '</span><b>+' + fmt(t.amount) + '</b>'
+        + (hecho ? '<button type="button" class="mini" data-fin="nollego" data-gen="' + esc(t.gen) + '" aria-label="No llegó">↩</button>'
+                 : '<button type="button" class="mini verde" data-fin="llego" data-gen="' + esc(t.gen) + '">✓ Llegó</button>') + '</div>';
+      return '<div class="banco"><div class="cab"><span>' + (b.k ? '🏦' : '❔') + '</span>'
+        + (b.k ? '<input data-banco="' + esc(b.k) + '" value="' + esc(b.nombre) + '" maxlength="40" placeholder="¿Qué banco es?" aria-label="Nombre del banco">'
+               : '<b style="flex:1">' + esc(b.nombre) + '</b>')
+        + (b.iban ? '<span class="iban">' + esc(b.iban) + '</span>' : '') + '</div>'
+        + (b.cuentas && b.cuentas.length ? '<p class="nota" style="margin:4px 0 0">Vinted paga aquí: ' + esc(b.cuentas.join(' · ')) + '</p>' : '')
+        + (b.k ? '' : [...new Set((b.pendientes || []).map(t => t.cuenta))].map(c => '<select data-asignar="' + esc(c) + '" aria-label="Banco al que paga ' + esc(c) + '">'
+            + '<option value="">' + esc(c) + ' paga a… (elige su banco)</option>'
+            + bancos.filter(x => x.k).map(x => '<option value="' + esc(x.k) + '">' + esc(x.nombre || x.iban || 'banco sin nombre') + '</option>').join('')
+            + '</select>').join(''))
+        + (b.pendientes || []).map(t => tr(t, false)).join('') + (b.llegadas || []).slice(0, 3).map(t => tr(t, true)).join('') + '</div>';
+    }).join('') : '<p class="vacio">Aún no hay bancos. El PC añade solos los bancos a los que paga Vinted.</p>');
+    $('f-porllegar').textContent = porLlegar > 0.004 ? '· ' + fmt(porLlegar) + ' por llegar' : '';
+    pintarPedidas();
+  }
+
+  // Lo que pulsas en la pestaña: van al PC como órdenes fin_* (las mismas del Control).
+  document.addEventListener('click', ev => {
+    const el = ev.target.closest('[data-fin]');
+    if (!el) return;
+    const a = el.dataset.fin;
+    if (a === 'guardar' || a === 'borrar') {
+      const caja = el.closest('.entrada'), tipo = el.dataset.tipo, k = el.dataset.k;
+      if (a === 'borrar') {
+        if (!confirmar('¿Borrar «' + (el.dataset.nombre || 'este apunte') + '»?')) return;
+        mandar('fin_borrar', { tipo, k }, '🗑 Borrar ' + (el.dataset.nombre || ''));
+        return;
+      }
+      const cat = caja.querySelector('[data-campo=cat]').value, motivo = caja.querySelector('[data-campo=motivo]').value.trim();
+      const d = el.closest('details'); if (d) { d.open = false; abiertos.delete(d.dataset.k); }
+      mandar('fin_categoria', { tipo, k, categoria: cat, motivo }, '✓ Corregir ' + (catDe(cat) ? catDe(cat).nombre : cat));
+    } else if (a === 'llego' || a === 'nollego') {
+      mandar('fin_llego', { gen: el.dataset.gen, llego: a === 'llego' }, a === 'llego' ? '✓ Llegó la transferencia' : '↩ No llegó');
+    }
+  });
+  document.addEventListener('change', ev => {
+    const el = ev.target;
+    if (el.dataset && el.dataset.asignar && el.value) {
+      mandar('fin_banco', { k: el.value, cuenta: el.dataset.asignar }, '🏦 ' + el.dataset.asignar + ' → ' + el.options[el.selectedIndex].text);
+      el.blur();
+      return;
+    }
+    if (el.dataset && el.dataset.banco) {
+      const nombre = el.value.trim();
+      if (nombre) mandar('fin_banco', { k: el.dataset.banco, nombre }, '🏦 Nombre: ' + nombre);
+      el.blur();
+    }
+  });
+  $('m-tipo').addEventListener('change', () => { pintado['m-cat'] = ''; $('m-cat').innerHTML = opcionesCat($('m-tipo').value); });
+  $('m-enviar').addEventListener('click', () => {
+    const imp = parseFloat(String($('m-imp').value).replace(',', '.'));
+    if (!(imp > 0)) { $('m-imp').focus(); return; }
+    const tipo = $('m-tipo').value;
+    mandar('fin_gasto', { tipo, amount: Math.round(imp * 100) / 100, concepto: $('m-concepto').value.trim(),
+                          categoria: $('m-cat').value, motivo: $('m-motivo').value.trim() },
+           '✍️ ' + (tipo === 'ingreso' ? 'Ingreso' : 'Gasto') + ' de ' + fmt(imp));
+    ['m-imp', 'm-concepto', 'm-motivo'].forEach(id => { $(id).value = ''; });
+  });
+  $('b-add').addEventListener('click', () => {
+    const n = $('b-nombre').value.trim();
+    if (!n) { $('b-nombre').focus(); return; }
+    mandar('fin_banco', { nombre: n }, '🏦 Añadir ' + n);
+    $('b-nombre').value = '';
+  });
+
+  // La captura se reduce aquí (lado largo 2000 px, JPEG) antes de subirla: llega en segundos y Gemini la lee igual.
+  async function reducir(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
+      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.drawImage(img, 0, 0, cv.width, cv.height);
+      return cv.toDataURL('image/jpeg', 0.85);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  $('f-foto').addEventListener('change', () => {
+    const f = $('f-foto').files[0];
+    $('f-prev').hidden = !f;
+    if (f) $('f-prev').src = URL.createObjectURL(f);
+  });
+  $('f-enviar').addEventListener('click', async () => {
+    const f = $('f-foto').files[0];
+    if (!f) { $('f-foto').click(); return; }
+    const motivo = $('f-motivo').value.trim();
+    const btn = $('f-enviar'); btn.disabled = true; btn.textContent = 'Subiendo…';
+    const p = { id: nuevaId(), texto: '📷 Captura' + (motivo ? ': ' + motivo.slice(0, 40) : ''), en: Date.now(), fin: true };
+    pedidas.unshift(p); if (pedidas.length > 12) pedidas.pop();
+    pintarPedidas();
+    try {
+      const imagen = await reducir(f);
+      const r = await fetch('/api/finanzas', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ c: C, imagen, motivo }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      p.id = j.id;                    // la orden del PC lleva la id de la captura: su resultado vuelve en «hechas»
+      $('f-foto').value = ''; $('f-motivo').value = ''; $('f-prev').hidden = true;
+      hola(); setTimeout(leerControl, 4000); setTimeout(leerControl, 12000);
+    } catch (e) {
+      p.error = 'no se pudo subir (' + e.message + ')';
+    }
+    btn.disabled = false; btn.textContent = 'Enviar captura';
+    pintarPedidas();
+  });
+
+  const VISTAS = { reto: '🏠 Reto casa', control: '🎮 Control', finanzas: '💳 Finanzas' };
   function verPestana(v) {
-    vista = (v === 'control' && C) ? 'control' : 'reto';
-    $('v-reto').hidden = vista !== 'reto';
-    $('v-control').hidden = vista !== 'control';
-    $('titulo').textContent = vista === 'control' ? '🎮 Control' : '🏠 Reto casa';
+    vista = (VISTAS[v] && (v === 'reto' || C)) ? v : 'reto';
+    Object.keys(VISTAS).forEach(k => { $('v-' + k).hidden = vista !== k; });
+    $('titulo').textContent = VISTAS[vista];
     $('mes').hidden = vista !== 'reto';
     document.querySelectorAll('#pestanas button').forEach(b => b.classList.toggle('on', b.dataset.v === vista));
     try { localStorage.setItem('reto-vista', vista); } catch (e) { /* sin almacenamiento */ }
-    if (history.replaceState) history.replaceState(null, '', location.pathname + location.search + (vista === 'control' ? '#control' : ''));
-    if (vista === 'control') { leerControl(); hola(); } else { cargar(); }
+    if (history.replaceState) history.replaceState(null, '', location.pathname + location.search + (vista !== 'reto' ? '#' + vista : ''));
+    if (vista !== 'reto') { leerControl(); hola(); } else { cargar(); }
   }
   if (C) {
     $('pestanas').hidden = false;
     $('pestanas').addEventListener('click', ev => { const b = ev.target.closest('button[data-v]'); if (b) verPestana(b.dataset.v); });
   }
-  let inicial = location.hash === '#control' ? 'control' : '';
+  let inicial = VISTAS[location.hash.slice(1)] ? location.hash.slice(1) : '';
   if (!inicial) { try { inicial = localStorage.getItem('reto-vista') || ''; } catch (e) { inicial = ''; } }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    if (vista === 'control') { leerControl(); hola(); } else { cargar(); }
+    if (vista !== 'reto') { leerControl(); hola(); } else { cargar(); }
   });
   setInterval(() => { if (vista === 'reto' && !document.hidden) cargar(); }, 60000);
-  setInterval(() => { if (vista === 'control' && !document.hidden) { leerControl(); hola(); } }, 5000);
-  setInterval(() => { if (vista === 'control' && !document.hidden) pintarConexion(); }, 1000);   // el «hace X s»
+  setInterval(() => { if (vista !== 'reto' && !document.hidden) { leerControl(); hola(); } }, 5000);
+  setInterval(() => { if (vista !== 'reto' && !document.hidden) pintarConexion(); }, 1000);   // el «hace X s»
   verPestana(inicial || 'reto');
 </script>
 </body>
