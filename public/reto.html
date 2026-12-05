@@ -921,7 +921,9 @@
         + '<small>' + (m.previsto ? '⏳ por cobrar' : esc(diaCorto(m.dia)) + (m.hora ? ' ' + esc(m.hora) : '')) + ' · ' + esc(cat.ico + ' ' + cat.nombre)
         + (m.revisar ? ' · <span style="color:var(--amarillo)">¿está bien?</span>' : '')
         + (m.comida ? ' · 🥗 comida del mes' : m.necesaria === true ? ' · ✅ necesaria' : m.necesaria === false ? ' · 🤷 capricho' : '')
-        + (m.factura ? ' · 🧾 ' + (m.factura_n || '') + ' productos' : '') + '</small>'
+        + (m.factura ? ' · 🧾 ' + (m.factura_n || '') + ' productos' : '')
+        // (12-05) lo que no era básico en el ticket: suma en 🤷 Caprichos aunque el pago sea necesario
+        + (m.caprichos > 0.004 && m.necesaria !== false ? ' · <span style="color:var(--amarillo)">🍫 ' + fmt(m.caprichos) + ' caprichos</span>' : '') + '</small>'
         + (m.motivo ? '<span class="mot">«' + esc(m.motivo) + '»</span>' : '') + '</span>'
         + '<b class="imp">' + (ing ? '+' : '−') + fmt(m.amount) + '</b></div>'
         + (preguntar(m) ? '<div class="preg">¿Necesaria? ' + botonesNec(m) + '</div>' : '')
