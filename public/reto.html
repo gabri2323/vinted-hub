@@ -15,6 +15,8 @@
   (2026-12-04) Y la pestaña 💳 Finanzas: lo que gastas (avisos de Google Wallet que reenvía la app «Sol Finanzas»),
   capturas de transferencias con su motivo (POST /api/finanzas; las lee Gemini en el PC), apuntes a mano, corregir
   categorías y confirmar en qué banco llegó cada transferencia de Vinted. Los datos los sube el PC en su foto del Control.
+  (2026-12-05) Y la pestaña 🥗 Comida: la lista de la compra de 🥗 Comida de Reto casa con su ✓ para usarla en el súper
+  (órdenes fin_compra) y la foto de la factura al acabar.
 -->
 <style>
   :root{
@@ -191,16 +193,37 @@
   .enbancos .l.tot{ border-top:1px solid var(--borde); margin-top:2px; padding-top:7px; font-weight:700; }
   .enbancos .l.tot b{ font-size:18px; color:var(--verde); }
   .enbancos .l.aparte{ opacity:.65; }
+  /* 🥗 Pestaña Comida (2026-12-05): la lista del súper con su ✓ (se usa con una mano, en el pasillo) */
+  .com-cat{ font-size:12px; color:var(--tenue); text-transform:uppercase; letter-spacing:.04em; margin:12px 0 2px; }
+  .com-cat:first-child{ margin-top:0; }
+  .art{ display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--borde); }
+  .com-cat + .art{ border-top:0; }
+  .art .ok{ flex:0 0 auto; width:42px; height:42px; border-radius:50%; padding:0; font-size:20px; line-height:1; border:2px solid var(--borde); background:var(--panel2); }
+  .art.hoy .ok{ background:var(--verde); border-color:var(--verde); color:#0b1f16; font-weight:700; }
+  .art .tx{ flex:1; min-width:0; font-size:15px; overflow-wrap:anywhere; }
+  .art .tx small{ display:block; color:var(--tenue); font-size:12px; }
+  .art .tx .uso{ color:var(--suave); }
+  .art input.pr{ width:68px; flex:0 0 auto; font:inherit; font-size:14px; text-align:right; color:var(--texto); background:var(--panel2); border:1px solid var(--borde); border-radius:10px; padding:7px 8px; }
+  .art input.pr.sin{ border-color:var(--amarillo); }
+  .art .mini{ padding:7px 9px; }
+  .art.pend{ opacity:.75; }
+  .art.pend .tx b::after{ content:' ⏳'; font-weight:400; }
+  .art.tengo .tx b{ color:var(--suave); font-weight:500; }
+  .art.hoy .tx b{ text-decoration:line-through; text-decoration-color:color-mix(in srgb, var(--verde) 70%, transparent); }
+  .k-total{ color:var(--verde); font-variant-numeric:tabular-nums; text-transform:none; letter-spacing:0; }
+  .k-prim{ width:100%; margin-top:12px; background:var(--acento); border-color:var(--acento); color:#fff; font-weight:700; border-radius:12px; padding:11px; }
+  .pestanas.cuatro button{ padding:8px 4px; font-size:13.5px; white-space:nowrap; }
   [hidden]{ display:none !important; }
 </style>
 </head>
 <body>
 <main>
   <header><h1 id="titulo">🏠 Reto casa</h1><span class="chip" id="mes">…</span></header>
-  <nav class="pestanas" id="pestanas" hidden>
+  <nav class="pestanas cuatro" id="pestanas" hidden>
     <button type="button" data-v="reto" class="on">🏠 Reto</button>
     <button type="button" data-v="control">🎮 Control</button>
     <button type="button" data-v="finanzas">💳 Finanzas</button>
+    <button type="button" data-v="comida">🥗 Comida</button>
   </nav>
   <div id="v-reto" style="display:contents">
 
@@ -424,6 +447,47 @@
         (aprende el comercio para la próxima). En la app pega este mismo enlace.</p>
     </section>
   </div>
+
+  <!-- 🥗 COMIDA (2026-12-05): «hazme el check de todo esto para probarlo ir al supermercado rellenarlo […] mi idea es
+       pasarte la factura. Quiero que con lo que compre te vayas haciendo la idea de cuánto gasto al mes». La lista de
+       🥗 Comida de Reto casa (la pinta foto.finanzas.comida del PC) con su ✓ para el súper; cada ✓ va al PC como orden
+       fin_compra (app/finanzas_movil.py compra). Lo pulsado se ve al momento y se guarda en el móvil hasta que el PC lo
+       hace: sin cobertura en el súper se reintenta solo. La factura sustituye luego los ✓ con el precio de verdad. -->
+  <div id="v-comida" style="display:contents" hidden>
+    <section>
+      <div class="conexion"><span class="punto" id="k-punto"></span><span id="k-conexion">Conectando con el PC…</span></div>
+      <p class="aviso" id="k-aviso" hidden></p>
+    </section>
+
+    <section aria-labelledby="t-kcesta">
+      <h2 id="t-kcesta">🧺 Lo que te cuesta comer</h2>
+      <div class="tres" id="k-resumen"><div class="dato"><span class="lab">Al mes</span><b>…</b></div></div>
+      <p class="nota" id="k-nota"></p>
+    </section>
+
+    <section aria-labelledby="t-ktoca">
+      <h2 id="t-ktoca">🛒 Te toca comprar <span class="k-total" id="k-toca-tot"></span></h2>
+      <div id="k-toca"><p class="vacio">…</p></div>
+    </section>
+
+    <section aria-labelledby="t-kcarro" id="s-kcarro" hidden>
+      <h2 id="t-kcarro">✓ En el carro hoy <span class="k-total" id="k-carro-tot"></span></h2>
+      <div id="k-carro"></div>
+      <button type="button" class="k-prim" id="k-factura">🧾 Ya pagué: hacer foto a la factura</button>
+      <div id="k-fac-estado"></div>
+      <p class="nota">La IA lee cada producto del ticket con su precio de verdad y sustituye lo que marcaste aquí.</p>
+    </section>
+
+    <section aria-labelledby="t-ktengo" id="s-ktengo" hidden>
+      <h2 id="t-ktengo">🏠 Ya lo tienes</h2>
+      <div id="k-tengo"></div>
+    </section>
+
+    <section aria-labelledby="t-kfac" id="s-kfac" hidden>
+      <h2 id="t-kfac">🧾 Últimas facturas</h2>
+      <div class="filas" id="k-facturas"></div>
+    </section>
+  </div>
 </main>
 <script>
   const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -621,7 +685,7 @@
         punto = 'mal'; txt = 'El PC no contesta desde las ' + fotoHora + ' (¿apagado o sin red?)';
       }
     }
-    ['c', 'f'].forEach(p => { $(p + '-punto').className = 'punto ' + punto; $(p + '-conexion').textContent = txt; });
+    ['c', 'f', 'k'].forEach(p => { $(p + '-punto').className = 'punto ' + punto; $(p + '-conexion').textContent = txt; });
   }
 
   function pintarControl() {
@@ -700,7 +764,7 @@
     if (!C) return;
     try {
       const r = await fetch('/api/control?c=' + encodeURIComponent(C), { cache: 'no-store' });
-      if (r.status === 404) { foto = null; fotoEn = 0; pintarControl(); pintarFinanzas(); return; }
+      if (r.status === 404) { foto = null; fotoEn = 0; pintarControl(); pintarFinanzas(); pintarComida(); return; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'sin datos');
@@ -711,8 +775,9 @@
       fotoHora = new Date(Date.parse(j.updated_at || '') || Date.now()).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
       pintarControl();
       pintarFinanzas();
+      pintarComida();
     } catch (e) {
-      ['c', 'f'].forEach(p => {
+      ['c', 'f', 'k'].forEach(p => {
         $(p + '-punto').className = 'punto mal';
         $(p + '-conexion').textContent = 'No pude leer el hub (' + e.message + '). Lo vuelvo a probar solo.';
       });
@@ -1095,7 +1160,170 @@
     $('s-uno').value = '';
   });
 
-  const VISTAS = { reto: '🏠 Reto casa', control: '🎮 Control', finanzas: '💳 Finanzas' };
+  // ------------------------------------------------------------------------------------------- 🥗 COMIDA
+  // La lista del súper (foto.finanzas.comida, app/finanzas_movil.py cesta()). Cada toque es una orden fin_compra que se
+  // guarda en el móvil (kPend, localStorage) y se pinta YA como hecha; se olvida cuando el PC dice que la hizo
+  // (foto.hechas con su id). Si no llega al hub (sin cobertura en el súper), se reintenta sola cada pocos segundos.
+  const K_PEND = 'reto-cesta-pend';
+  let kPend = [];
+  try { kPend = JSON.parse(localStorage.getItem(K_PEND) || '[]').filter(p => p && p.oid && Date.now() - p.en < 2 * 86400000); } catch (e) { kPend = []; }
+  let kFallo = { t: 0, txt: '' };       // la última orden que el PC no pudo hacer (se dice 2 min)
+  const guardarPend = () => { try { localStorage.setItem(K_PEND, JSON.stringify(kPend)); } catch (e) { /* sin almacenamiento */ } };
+  const hoyLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const eur2 = n => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const precioTxt = n => Number(n) > 0 ? Number(n).toFixed(2).replace('.', ',') : '';
+  const diasTxt = n => n + (n === 1 ? ' día' : ' días');
+
+  async function kEnviar(p) {
+    p.intento = Date.now();
+    try {
+      const r = await fetch('/api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ c: C, orden: { id: p.oid, accion: 'fin_compra', args: p.args } }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      p.enviada = true; p.error = '';
+    } catch (e) {
+      p.error = e.message || 'sin conexión';
+    }
+    guardarPend(); pintarComida();
+  }
+  function kOrden(k, tipo, args) {
+    const p = { oid: nuevaId(), k, tipo, args: Object.assign({ a: k, dia: hoyLocal() }, args), en: Date.now(), enviada: false };
+    if (tipo === 'si') p.args.oid = p.oid;
+    kPend.push(p); guardarPend(); pintarComida();
+    kEnviar(p);
+    ultimoHola = 0; hola();                   // el PC pasa a contestar al momento
+  }
+  // Lo que aún no llegó al hub se vuelve a mandar (cada 8 s como mucho, en el reloj de 5 s de abajo).
+  function kReintentar() {
+    if (!C) return;
+    kPend.filter(p => !p.enviada && Date.now() - (p.intento || 0) > 8000).forEach(kEnviar);
+  }
+
+  // Lo que dice el PC, con lo pulsado encima (aún sin hacer).
+  function kItems(c) {
+    const m = {};
+    const items = (c.items || []).map(i => (m[i.k] = Object.assign({}, i)));
+    kPend.forEach(p => {
+      const i = m[p.k];
+      if (!i) return;
+      i.pend = true;
+      const precio = p.args.precio != null ? Number(p.args.precio) : i.precio;
+      if (p.tipo === 'si') { i.estado = 'hoy'; i.hoy_n += 1; i.hoy_euros += precio; i.en_casa = false; }
+      else if (p.tipo === 'no') { i.hoy_n = Math.max(0, i.hoy_n - 1); i.hoy_euros = Math.max(0, i.hoy_euros - i.precio); if (!i.hoy_n) i.estado = 'toca'; }
+      else if (p.tipo === 'casa') { i.estado = 'tengo'; i.en_casa = true; i.desde = 0; i.vuelve = Math.max(1, Math.round(i.cada)); }
+      else if (p.tipo === 'nocasa') { i.estado = 'toca'; i.en_casa = false; }
+      else if (p.tipo === 'precio') {
+        if (i.hoy_n && !i.factura) i.hoy_euros = Math.max(0, i.hoy_euros - i.precio + precio);
+        i.precio = precio;
+      }
+    });
+    return items;
+  }
+
+  function kFila(i) {
+    const cadaTx = i.real ? 'cada ~' + String(i.cada).replace('.', ',') + ' días' : 'cada ' + diasTxt(Math.round(i.cada));
+    const mes = i.precio > 0 || i.real ? '≈ ' + eur2(i.mensual) + '/mes' : 'sin precio';
+    const bt = (accion, txt, titulo, cls) => '<button type="button" class="mini' + (cls ? ' ' + cls : '') + '" data-k-a="' + accion + '" data-k="'
+      + esc(i.k) + '" aria-label="' + esc(titulo + ': ' + i.nombre) + '" title="' + esc(titulo) + '">' + txt + '</button>';
+    const nombre = '<b>' + esc(i.nombre) + '</b>' + (i.cantidad ? ' <small style="display:inline">' + esc(i.cantidad) + '</small>' : '');
+    const pr = '<input class="pr' + (i.precio > 0 ? '' : ' sin') + '" type="text" inputmode="decimal" maxlength="7" data-k-precio="' + esc(i.k)
+      + '" value="' + precioTxt(i.precio) + '" placeholder="€?" aria-label="Precio de ' + esc(i.nombre) + '">';
+    const cls = 'art ' + i.estado + (i.pend ? ' pend' : '');
+    if (i.estado === 'hoy') {
+      return '<div class="' + cls + '"><button type="button" class="ok" data-k-a="no" data-k="' + esc(i.k) + '" aria-label="Quitar ' + esc(i.nombre) + ' del carro"'
+        + (i.factura ? ' disabled' : '') + '>✓</button>'
+        + '<span class="tx">' + nombre + '<small>' + (i.factura ? '🧾 de la factura · ' : '') + (i.hoy_n > 1 ? i.hoy_n + ' veces · ' : '') + eur2(i.hoy_euros) + '</small></span>'
+        + (i.factura ? '' : pr) + bt('si', '＋1', 'Otro más') + '</div>';
+    }
+    if (i.estado === 'tengo') {
+      return '<div class="' + cls + '"><span class="tx">' + nombre + '<small>' + (i.en_casa ? '🏠 en casa · ' : '')
+        + 'vuelve en ' + diasTxt(i.vuelve) + ' · ' + mes + '</small></span>'
+        + (i.en_casa ? bt('nocasa', '↩🏠', 'Ya no lo tengo: a la lista') : '') + bt('si', '🛒 Compré', 'Lo compré hoy') + '</div>';
+    }
+    return '<div class="' + cls + '"><button type="button" class="ok" data-k-a="si" data-k="' + esc(i.k) + '" aria-label="' + esc(i.nombre) + ' al carro"></button>'
+      + '<span class="tx">' + nombre + '<small>' + (i.uso ? '<span class="uso">' + esc(i.uso) + '</span> · ' : '') + mes + ' · ' + cadaTx
+      + (i.compras ? '' : ' · aún sin comprar') + (i.basico ? '' : ' · 🍫') + '</small></span>'
+      + pr + bt('casa', '🏠', 'Lo tengo en casa') + '</div>';
+  }
+
+  function pintarComida() {
+    const c = foto && foto.finanzas && foto.finanzas.comida;
+    // Lo que el PC ya hizo se olvida (y si falló, se dice).
+    const hechas = (foto && foto.hechas) || [];
+    kPend = kPend.filter(p => {
+      const h = hechas.find(x => x.id === p.oid);
+      if (h && h.texto !== 'en marcha…') { if (!h.ok) kFallo = { t: Date.now(), txt: '✗ ' + h.texto }; return false; }
+      return true;
+    });
+    guardarPend();
+    const sinEnviar = kPend.filter(p => !p.enviada).length;
+    const aviso = !foto ? '' : !(foto.finanzas) || !c ? '⚠ El panel del PC aún no sube la cesta: hay que reiniciarlo con la versión nueva.'
+      : c.error ? '⚠ ' + c.error : '';
+    const avisos = [aviso, sinEnviar ? '📶 ' + sinEnviar + ' sin mandar todavía (sin cobertura): lo reintento solo.' : '',
+                    Date.now() - kFallo.t < 120000 ? kFallo.txt : ''].filter(Boolean);
+    $('k-aviso').hidden = !avisos.length;
+    $('k-aviso').textContent = avisos.join(' · ');
+    if (!c || c.error) return;
+    const items = kItems(c);
+    const toca = items.filter(i => i.estado === 'toca'), carro = items.filter(i => i.estado === 'hoy'),
+      tengo = items.filter(i => i.estado === 'tengo').sort((a, b) => a.vuelve - b.vuelve);
+    const cats = {}; (c.cats || []).forEach(x => { cats[x.id] = x; });
+    let ultCat = '';
+    pintarCaja('k-toca', toca.length ? toca.map(i => {
+      const cab = i.cat !== ultCat ? '<div class="com-cat">' + esc(((cats[i.cat] || {}).ico || '') + ' ' + ((cats[i.cat] || {}).nombre || i.cat)) + '</div>' : '';
+      ultCat = i.cat;
+      return cab + kFila(i);
+    }).join('') : '<p class="vacio">' + (items.length ? '¡Nada! Lo tienes todo.' : 'La lista está vacía: se apunta en 🥗 Comida de Reto casa.') + '</p>');
+    $('k-toca-tot').textContent = toca.length ? '≈ ' + eur2(toca.reduce((s, i) => s + i.precio, 0)) : '';
+    $('s-kcarro').hidden = !carro.length;
+    pintarCaja('k-carro', carro.map(kFila).join(''));
+    $('k-carro-tot').textContent = carro.length ? eur2(carro.reduce((s, i) => s + i.hoy_euros, 0)) : '';
+    const fp = pedidas.filter(p => p.fin && /^🧾/.test(p.texto)).slice(0, 2);
+    pintarCaja('k-fac-estado', fp.map(htmlPedida).join(''));
+    $('s-ktengo').hidden = !tengo.length;
+    pintarCaja('k-tengo', tengo.map(kFila).join(''));
+    // Las cuentas: la cesta al mes (de lo que compras de verdad en cuanto hay, si no de la lista), lo gastado este mes.
+    const enCarro = carro.reduce((s, i) => s + i.hoy_euros, 0);
+    pintarCaja('k-resumen', '<div class="dato"><span class="lab">Al mes</span><b>' + fmt(Math.round(c.cesta)) + '</b></div>'
+      + '<div class="dato"><span class="lab">A la semana</span><b>' + fmt(Math.round(c.cesta / 30.44 * 7)) + '</b></div>'
+      + '<div class="dato"><span class="lab">Este mes</span><b>' + fmt(Math.round(c.mes - c.en_carro + enCarro)) + '</b></div>');
+    $('k-nota').textContent = c.n_basicos
+      ? (c.n_real ? c.n_real + ' de ' + c.n_basicos + ' ya salen de lo que compras de verdad; el resto, de los precios de la lista.'
+                  : 'De momento sale de los precios de la lista y de cada cuánto toca. En cuanto compres lo mismo dos veces (con 7 días o más entre medias), sale de lo que compras de verdad.')
+        + (c.caprichos ? ' Caprichos aparte: ' + fmt(Math.round(c.caprichos)) + '/mes.' : '')
+      : '';
+    const fs = c.facturas || [];
+    $('s-kfac').hidden = !fs.length;
+    pintarCaja('k-facturas', fs.map(f => fila(esc(diaCorto(f.dia)) + ' · ' + esc(f.comercio || 'Compra') + ' <small>· ' + f.n + ' productos</small>', eur2(f.total))).join(''));
+  }
+
+  document.addEventListener('click', ev => {
+    const el = ev.target.closest('[data-k-a]');
+    if (!el || el.disabled) return;
+    const k = el.dataset.k, a = el.dataset.kA;
+    const fila = el.closest('.art'), pr = fila && fila.querySelector('input.pr');
+    const precio = pr && pr.value.trim() ? parseFloat(pr.value.replace(',', '.')) : null;
+    if (a === 'si') kOrden(k, 'si', precio != null && isFinite(precio) ? { hecho: true, precio: Math.round(precio * 100) / 100 } : { hecho: true });
+    else if (a === 'no') kOrden(k, 'no', { hecho: false });
+    else if (a === 'casa') kOrden(k, 'casa', { en_casa: true });
+    else if (a === 'nocasa') kOrden(k, 'nocasa', { en_casa: false });
+  });
+  document.addEventListener('change', ev => {
+    const el = ev.target;
+    if (!el.dataset || !el.dataset.kPrecio) return;
+    const n = parseFloat(el.value.replace(',', '.'));
+    el.blur();
+    if (!el.value.trim() || !isFinite(n) || n < 0 || n > 999) return;
+    const k = el.dataset.kPrecio, c = foto && foto.finanzas && foto.finanzas.comida;
+    const i = c && kItems(c).find(x => x.k === k);
+    if (i && Math.abs(i.precio - n) < 0.005) return;
+    kOrden(k, 'precio', { precio: Math.round(n * 100) / 100 });
+  });
+  // 🧾 La factura sin pago marcado: el PC la une al pago del súper de ese día con el mismo total.
+  $('k-factura').addEventListener('click', () => { facturaPara = { k: '', comida: true }; $('fac-foto').value = ''; $('fac-foto').click(); });
+
+  const VISTAS = { reto: '🏠 Reto casa', control: '🎮 Control', finanzas: '💳 Finanzas', comida: '🥗 Comida' };
   function verPestana(v) {
     vista = (VISTAS[v] && (v === 'reto' || C)) ? v : 'reto';
     Object.keys(VISTAS).forEach(k => { $('v-' + k).hidden = vista !== k; });
@@ -1129,6 +1357,8 @@
   });
   setInterval(() => { if (vista === 'reto' && !document.hidden) cargar(); }, 60000);
   setInterval(() => { if (vista !== 'reto' && !document.hidden) { leerControl(); hola(); } }, 5000);
+  setInterval(() => { if (!document.hidden) kReintentar(); }, 5000);    // 🥗 lo marcado sin cobertura
+  kReintentar();
   setInterval(() => { if (vista !== 'reto' && !document.hidden) pintarConexion(); }, 1000);   // el «hace X s»
   verPestana(inicial || 'reto');
 </script>
