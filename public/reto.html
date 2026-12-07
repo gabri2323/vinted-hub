@@ -43,6 +43,8 @@
   .barra > i:first-child{ border-radius:999px 0 0 999px; }
   .b-azul{ background:var(--azul); } .b-verde{ background:var(--verde); } .b-rojo{ background:var(--rojo); }
   .b-vino{ background:linear-gradient(90deg, #5E1224, #9B2D4A); }
+  /* 📨 (2026-12-07) enviado sin confirmar: transferido desde Vinted, aún sin ✓ Llegó. El verde, a rayas. */
+  .b-env{ background:repeating-linear-gradient(135deg, #1D6B59 0 6px, #2E8C76 6px 12px); }
   .b-gris{ background:repeating-linear-gradient(135deg, var(--gris) 0 6px, #59616A 6px 12px); }
   .marca{ position:absolute; top:-4px; bottom:-4px; width:2px; border-radius:2px; transform:translateX(-1px); }
   .marca span{ position:absolute; top:22px; left:50%; transform:translateX(-50%); font-size:10px; color:var(--tenue); white-space:nowrap; }
@@ -231,7 +233,7 @@
     <h2 id="t-barra">Este mes · meta 500 €</h2>
     <div class="pct" id="pct">—<small></small></div>
     <div class="barra" id="barra" role="img" aria-label="Progreso del mes">
-      <i class="b-azul" id="b-azul"></i><i class="b-verde" id="b-verde"></i><i class="b-rojo" id="b-rojo"></i><i class="b-vino" id="b-vino"></i><i class="b-gris" id="b-gris"></i>
+      <i class="b-azul" id="b-azul"></i><i class="b-verde" id="b-verde"></i><i class="b-rojo" id="b-rojo"></i><i class="b-env" id="b-env"></i><i class="b-vino" id="b-vino"></i><i class="b-gris" id="b-gris"></i>
     </div>
     <div class="tres">
       <div class="dato"><span class="lab">Generado</span><b id="generado">—</b></div>
@@ -242,6 +244,7 @@
       <span><i class="b-azul"></i>invertido <b id="l-inv"></b></span>
       <span><i class="b-verde"></i>beneficio <b id="l-ben"></b></span>
       <span><i class="b-rojo"></i>sueldo <b id="l-sue"></b></span>
+      <span id="l-env-k" hidden><i class="b-env"></i>enviado sin confirmar <b id="l-env"></b></span>
       <span id="l-vino-k" hidden><i class="b-vino"></i>retirable <b id="l-vino"></b></span>
       <span><i class="b-gris"></i>pendiente</span>
     </div>
@@ -523,6 +526,9 @@
     $('b-azul').style.width = (b.invertido || 0) + '%';
     $('b-verde').style.width = (b.beneficio || 0) + '%';
     $('b-rojo').style.width = (b.sueldo || 0) + '%';
+    // 📨 (2026-12-07) lo transferido y aún sin ✓ Llegó: un paso antes del generado (un panel de antes no lo manda)
+    $('b-env').style.width = (b.enviado || 0) + '%';
+    $('l-env-k').hidden = !(Number(d.enviado) > 0.004); $('l-env').textContent = fmt(d.enviado);
     // 2026-12-01: lo ya retirable de Vinted (💰 disponible) es parte de lo pendiente y se pinta en vinotinto.
     const pend = Number(d.pendiente) || 0, disp = Number((d.saldo || {}).disponible) || 0;
     const retirable = Math.min(Math.max(0, disp), Math.max(0, pend));
@@ -548,7 +554,7 @@
     $('tramos').innerHTML = (d.tramos || []).map(t =>
       '<span class="tramo ' + esc(t.estado) + '">' + esc(t.tope) + ' € · ' + esc(t.nombre) + '</span>').join('');
     $('deudas-mes').hidden = !(d.a_deudas > 0.004);
-    $('deudas-mes').textContent = '⚔️ ' + fmt(d.a_deudas) + ' depositados a deudas este mes: salen de la barra, no del generado.';
+    $('deudas-mes').textContent = '⚔️ ' + fmt(d.a_deudas) + ' depositados a deudas este mes con dinero de Vinted: salen de la barra, no del generado.';
     $('gen-total').textContent = '📈 Generado en total: ' + fmt(d.generado_total);
 
     const s = d.saldo || {};
