@@ -69,6 +69,8 @@
   .cta-seg > i.cf-enviado{ background:repeating-linear-gradient(135deg, #1D6B59 0 6px, #2E8C76 6px 12px); }
   .cta-seg > i.cf-retirable{ background:linear-gradient(90deg, #5E1224, #9B2D4A); }
   .cta-seg > i.cf-pendiente{ background:repeating-linear-gradient(135deg, var(--gris) 0 6px, #59616A 6px 12px); }
+  .cta-seg.sig{ box-shadow:inset 0 0 0 1px rgba(91,141,239,.55); }   /* ⏭ el alquiler del mes que viene */
+  .cta-fila.sig{ border-top:1px dashed var(--borde); }
   .cta-fila.viene .q small{ color:var(--amarillo); }
   .cta-filas{ display:flex; flex-direction:column; margin-top:6px; }
   .cta-fila{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--borde); }
@@ -638,18 +640,22 @@
   // Reto y vuelve a subir los números; mientras, el objetivo sale «⏳ apuntando…». Sin la clave del mando, solo se mira.
   let ctaDatos = null;
   const ctaPend = {};               // {objetivo: {id, hecho, en, error}} lo pulsado en esta visita y aún sin ver hecho
+  const ctaClave = o => o.clave || o.id;      // un panel de antes no manda «clave»
   function pintarCuenta() {
     $('s-cuenta').hidden = !ctaDatos;
     if (!ctaDatos) return;
     const c = ctaDatos.c, objs = c.objetivos || [];
-    const total = objs.reduce((s, o) => s + Number(o.tope || 0), 0) || 1;
+    // ⏭ (12-10) tras los del mes va el alquiler del mes siguiente (`sig`): dos «alquiler», por eso la clave es mes:id.
+    // (12-10, «Si confirmo la compra 1 quítala del gráfico») Lo confirmado sale de la barra; los que quedan se
+    // reparten el ancho. Su fila sigue abajo con «↩ Quitar».
+    const vivos = objs.filter(o => !o.ok), total = vivos.reduce((s, o) => s + Number(o.tope || 0), 0) || 1;
     const hechas = (foto && foto.hechas) || [];
     objs.forEach(o => {                             // lo pulsado: hecho ya en los números, o falló en el PC
-      const p = ctaPend[o.id];
+      const p = ctaPend[ctaClave(o)];
       if (!p) return;
       const h = hechas.find(x => x.id === p.id);
-      if (!!o.ok === p.hecho) delete ctaPend[o.id];
-      else if (h && !h.ok && h.texto !== 'en marcha…') { delete ctaPend[o.id]; ctaError = o.nombre + ': ' + h.texto; }
+      if (!!o.ok === p.hecho) delete ctaPend[ctaClave(o)];
+      else if (h && !h.ok && h.texto !== 'en marcha…') { delete ctaPend[ctaClave(o)]; ctaError = o.nombre + ': ' + h.texto; }
     });
     $('cta-total').textContent = fmt(c.total);
     $('cta-sub').textContent = c.con_saldo ? 'en el banco' + (c.con_saldo < c.bancos ? ' · ' + (c.bancos - c.con_saldo) + ' sin saldo puesto' : '')
@@ -657,60 +663,64 @@
     // Cada objetivo, lleno con lo que le toca de cada fuente (un panel de antes, sin `partes`: todo del banco).
     const CF = [['banco', 'en el banco', 'var(--azul)'], ['enviado', 'enviado', '#2E8C76'], ['retirable', 'retirable', '#9B2D4A'],
                 ['pendiente', 'pendiente', 'var(--gris)']];
-    $('cta-barra').innerHTML = objs.map(o => {
-      const partes = o.partes || { banco: o.cubre };
-      const trozos = o.ok ? '<i class="cf-ok" style="width:100%"></i>'
-        : CF.filter(f => Number(partes[f[0]]) > 0.004).map(f => '<i class="cf-' + f[0] + '" style="width:'
+    $('cta-barra').innerHTML = !vivos.length && objs.length
+      ? '<span class="cta-seg ok" style="width:100%"><i class="cf-ok" style="width:100%"></i></span>'
+      : vivos.map(o => {
+        const partes = o.partes || { banco: o.cubre };
+        const trozos = CF.filter(f => Number(partes[f[0]]) > 0.004).map(f => '<i class="cf-' + f[0] + '" style="width:'
           + (o.tope > 0 ? partes[f[0]] / o.tope * 100 : 0).toFixed(2) + '%"></i>').join('');
-      return '<span class="cta-seg' + (o.ok ? ' ok' : '') + '" style="width:' + (o.tope / total * 100).toFixed(2) + '%">' + trozos + '</span>';
-    }).join('');
+        return '<span class="cta-seg' + (o.sig ? ' sig' : '') + '" style="width:' + (o.tope / total * 100).toFixed(2) + '%">' + trozos + '</span>';
+      }).join('');
     const fu = c.fuentes || { banco: c.total };
     $('cta-leyenda').innerHTML = CF.filter(f => f[0] === 'banco' || Number(fu[f[0]]) > 0.004).map(f =>
-      '<span><i style="background:' + f[2] + '"></i>' + f[1] + ' <b>' + fmt(fu[f[0]]) + '</b></span>').join('')
-      + (objs.some(o => o.ok) ? '<span><i class="b-verde"></i>✓ confirmado</span>' : '');
+      '<span><i style="background:' + f[2] + '"></i>' + f[1] + ' <b>' + fmt(fu[f[0]]) + '</b></span>').join('');
     $('cta-barra').setAttribute('aria-label', fmt(c.total) + ' en el banco; ' + objs.filter(o => o.ok).length + ' de ' + objs.length + ' objetivos confirmados');
     $('cta-filas').innerHTML = objs.map(o => {
-      const p = ctaPend[o.id];
+      const p = ctaPend[ctaClave(o)];
       const enBanco = Number((o.partes || { banco: o.cubre }).banco || 0);
       const cls = o.ok ? 'ok' : enBanco >= o.tope - 0.004 ? 'listo' : o.cubre >= o.tope - 0.004 ? 'viene' : 'falta';
       const estado = p ? (p.hecho ? '⏳ apuntando el ✓…' : '⏳ quitando el ✓…')
         : o.ok ? '✓ confirmado' : cls === 'listo' ? 'el banco lo cubre: confírmalo al usarlo'
         : cls === 'viene' ? 'llega con lo de Vinted' : 'faltan ' + fmt(o.tope - o.cubre);
       const btn = !C ? '' : p ? '<button type="button" class="mini" disabled>⏳</button>'
-        : o.ok ? '<button type="button" class="mini" data-cobj="' + esc(o.id) + '" data-checho="0">↩ Quitar</button>'
-        : '<button type="button" class="mini verde" data-cobj="' + esc(o.id) + '" data-checho="1">✓ Confirmar</button>';
-      return '<div class="cta-fila ' + cls + '"><div class="q"><b>' + (o.ok ? '✓ ' : '') + esc(o.nombre) + ' · ' + fmt(o.tope) + '</b><small>'
+        : o.ok ? '<button type="button" class="mini" data-cobj="' + esc(ctaClave(o)) + '" data-checho="0">↩ Quitar</button>'
+        : '<button type="button" class="mini verde" data-cobj="' + esc(ctaClave(o)) + '" data-checho="1">✓ Confirmar</button>';
+      return '<div class="cta-fila ' + cls + (o.sig ? ' sig' : '') + '"><div class="q"><b>' + (o.ok ? '✓ ' : o.sig ? '⏭ ' : '') + esc(o.nombre) + ' · ' + fmt(o.tope) + '</b><small>'
         + esc(estado) + '</small></div>' + btn + '</div>';
     }).join('');
-    const n = objs.filter(o => o.ok).length;
-    const faltan = objs.reduce((s, o) => s + (o.ok ? 0 : o.tope - o.cubre), 0);
+    const delMes = objs.filter(o => !o.sig), n = delMes.filter(o => o.ok).length, prox = objs.find(o => o.sig);
+    const faltaMes = delMes.reduce((s, o) => s + (o.ok ? 0 : o.tope - o.cubre), 0);
+    const [, mm] = String(ctaDatos.mes || '').split('-');
     $('cta-nota').textContent = (ctaError ? '✗ ' + ctaError + ' · ' : '')
-      + '✓ ' + n + ' de ' + objs.length + ' confirmados'
-      + (n === objs.length ? ' · mes completo' : faltan > 0.004 ? ' · faltan ' + fmt(faltan) + ' aun contando todo lo de Vinted'
-        : objs.every(o => o.ok || Number((o.partes || { banco: o.cubre }).banco || 0) >= o.tope - 0.004)
-          ? ' · el banco cubre lo que queda: confírmalo al usarlo' : ' · con lo que viene de Vinted se cubre todo')
+      + '✓ ' + n + ' de ' + delMes.length + (mm ? ' de ' + MESES_L[Number(mm) - 1] : '')
+      + (n === delMes.length ? ' · mes completo' : faltaMes > 0.004 ? ' · faltan ' + fmt(faltaMes) + ' para el mes aun contando todo lo de Vinted'
+        : delMes.every(o => o.ok || Number((o.partes || { banco: o.cubre }).banco || 0) >= o.tope - 0.004)
+          ? ' · el banco cubre lo que queda del mes' : ' · con lo que viene de Vinted se cubre el mes')
+      + (!prox ? '' : prox.ok ? ' · ⏭ ' + prox.nombre + ' ya pagado: llevas un alquiler de ventaja'
+        : prox.cubre > 0.004 ? ' · ⏭ ' + prox.nombre + ': llevas ' + fmt(prox.cubre) + ' de ' + fmt(prox.tope) : ' · ⏭ ' + prox.nombre + ': aún nada')
       + (Number(c.sobra) > 0.004 ? ' · sobran ' + fmt(c.sobra) : '');
   }
   let ctaError = '';
   $('cta-filas').addEventListener('click', async ev => {
     const b = ev.target.closest('button[data-cobj]');
     if (!b || !ctaDatos) return;
-    const o = (ctaDatos.c.objetivos || []).find(x => x.id === b.dataset.cobj);
+    const o = (ctaDatos.c.objetivos || []).find(x => ctaClave(x) === b.dataset.cobj);
     if (!o) return;
     const hecho = b.dataset.checho === '1';
-    const [an, me] = String(ctaDatos.mes || '').split('-');
+    const mesO = o.mes || ctaDatos.mes, [an, me] = String(mesO || '').split('-');
     const mesTxt = me ? MESES_L[Number(me) - 1] + ' ' + an : 'este mes';
+    const queNom = o.sig ? o.nombre + ' (' + mesTxt + ')' : o.nombre + ' de ' + mesTxt;   // «Alquiler de enero (enero 2027)»
     if (!window.confirm(hecho
-      ? '¿Confirmas ' + o.nombre + ' de ' + mesTxt + ': ' + fmt(o.tope) + ' ya usados (pagados o comprados)?\n\nQueda con ✓ en la barra de la cuenta y deja de pedir saldo del banco.'
-      : '¿Quitar el ✓ de ' + o.nombre + ' (' + fmt(o.tope) + ') de ' + mesTxt + '?')) return;
+      ? '¿Confirmas ' + queNom + ': ' + fmt(o.tope) + ' ya usados (pagados o comprados)?\n\nQueda con ✓ en la barra de la cuenta y deja de pedir saldo del banco.'
+      : '¿Quitar el ✓ de ' + queNom + ' (' + fmt(o.tope) + ')?')) return;
     ctaError = '';
-    ctaPend[o.id] = { hecho, en: Date.now(), id: '' };
+    ctaPend[ctaClave(o)] = { hecho, en: Date.now(), id: '' };
     pintarCuenta();
-    const id = await mandar('fin_check', { objetivo: o.id, mes: ctaDatos.mes, hecho },
+    const id = await mandar('fin_check', { objetivo: o.id, mes: mesO, hecho },
       (hecho ? '✓ ' : '↩ ') + o.nombre + (hecho ? ' confirmado' : ': quitar el ✓'));
     const ped = pedidas.find(x => x.id === id);
-    if (ped && ped.error) { delete ctaPend[o.id]; ctaError = o.nombre + ': ' + ped.error; pintarCuenta(); return; }
-    if (ctaPend[o.id]) ctaPend[o.id].id = id;
+    if (ped && ped.error) { delete ctaPend[ctaClave(o)]; ctaError = o.nombre + ': ' + ped.error; pintarCuenta(); return; }
+    if (ctaPend[ctaClave(o)]) ctaPend[ctaClave(o)].id = id;
     // El PC recoge la orden en ≤30 s y sube los números a los 2 s: se mira varias veces hasta verlo hecho.
     [6, 14, 25, 38, 55, 80, 120].forEach(s => setTimeout(async () => {
       if (!Object.keys(ctaPend).length) return;
