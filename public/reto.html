@@ -55,6 +55,29 @@
   .leyenda{ display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--suave); margin-top:10px; }
   .leyenda i{ display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; vertical-align:middle; }
   .tramos{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  /* 🏦 (2026-12-10) La barra de la cuenta: los cinco objetivos del mes en su orden, cada trozo de su tamaño; el saldo
+     del banco los llena en azul y el ✓ (verde) solo lo pones tú. */
+  .cta-cab{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .cta-total{ font-size:30px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums; color:var(--azul); }
+  .cta-sub{ font-size:12px; color:var(--tenue); }
+  .cta-barra{ display:flex; gap:3px; height:16px; margin:12px 0 6px; }
+  .cta-seg{ position:relative; min-width:0; background:var(--panel2); overflow:hidden; border-radius:4px; display:flex; }
+  .cta-seg:first-child{ border-radius:999px 4px 4px 999px; } .cta-seg:last-child{ border-radius:4px 999px 999px 4px; }
+  .cta-seg > i{ flex:none; height:100%; transition:width .4s; }
+  /* Con qué se llena cada objetivo, en orden: banco, enviado (a rayas), retirable (vinotinto), pendiente (gris). */
+  .cta-seg > i.cf-banco{ background:var(--azul); } .cta-seg > i.cf-ok{ background:var(--verde); }
+  .cta-seg > i.cf-enviado{ background:repeating-linear-gradient(135deg, #1D6B59 0 6px, #2E8C76 6px 12px); }
+  .cta-seg > i.cf-retirable{ background:linear-gradient(90deg, #5E1224, #9B2D4A); }
+  .cta-seg > i.cf-pendiente{ background:repeating-linear-gradient(135deg, var(--gris) 0 6px, #59616A 6px 12px); }
+  .cta-fila.viene .q small{ color:var(--amarillo); }
+  .cta-filas{ display:flex; flex-direction:column; margin-top:6px; }
+  .cta-fila{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--borde); }
+  .cta-fila:first-child{ border-top:0; }
+  .cta-fila .q{ min-width:0; }
+  .cta-fila .q b{ display:block; font-size:15px; }
+  .cta-fila .q small{ font-size:12px; color:var(--tenue); }
+  .cta-fila.ok .q b{ color:var(--verde); } .cta-fila.listo .q small{ color:var(--azul); } .cta-fila.falta .q small{ color:var(--rojo); }
+  .cta-fila .mini[disabled]{ opacity:.6; }
   .tramo{ font-size:12px; border-radius:999px; padding:3px 9px; border:1px solid var(--borde); }
   .verde{ color:var(--verde); border-color:color-mix(in srgb, var(--verde) 45%, transparent); }
   .amarillo{ color:var(--amarillo); border-color:color-mix(in srgb, var(--amarillo) 45%, transparent); }
@@ -251,6 +274,15 @@
     <div class="tramos" id="tramos"></div>
     <p class="nota" id="deudas-mes" hidden></p>
     <p class="nota" id="gen-total"></p>
+  </section>
+
+  <section aria-labelledby="t-cuenta" id="s-cuenta" hidden>
+    <h2 id="t-cuenta">🏦 En la cuenta · objetivos del mes</h2>
+    <div class="cta-cab"><b class="cta-total" id="cta-total">—</b><span class="cta-sub" id="cta-sub"></span></div>
+    <div class="cta-barra" id="cta-barra" role="img"></div>
+    <div class="leyenda" id="cta-leyenda" style="margin-top:6px"></div>
+    <div class="cta-filas" id="cta-filas"></div>
+    <p class="nota" id="cta-nota"></p>
   </section>
 
   <section aria-labelledby="t-saldo">
@@ -538,7 +570,10 @@
     $('l-vino-k').hidden = !(retirable > 0.004); $('l-vino').textContent = fmt(retirable);
     const barra = $('barra');
     barra.querySelectorAll('.marca').forEach(m => m.remove());
-    (d.tramos || []).forEach(t => {
+    // 🏦 (2026-12-10) Con la barra de la cuenta, los objetivos salen de aquí y van allí, con su ✓. Un panel de antes
+    // (sin `cuenta`) sigue con las marcas sobre esta barra.
+    const tramosVinted = d.cuenta ? [] : (d.tramos || []);
+    tramosVinted.forEach(t => {
       const m = document.createElement('span');
       m.className = 'marca';
       m.style.left = Math.min(100, t.tope / (d.meta || 500) * 100) + '%';
@@ -551,8 +586,11 @@
     $('restante').textContent = fmt(d.restante);
     const p = d.partes || {};
     $('l-inv').textContent = fmt(p.invertido); $('l-ben').textContent = fmt(p.beneficio); $('l-sue').textContent = fmt(p.sueldo);
-    $('tramos').innerHTML = (d.tramos || []).map(t =>
+    $('tramos').innerHTML = tramosVinted.map(t =>
       '<span class="tramo ' + esc(t.estado) + '">' + esc(t.tope) + ' € · ' + esc(t.nombre) + '</span>').join('');
+    $('tramos').hidden = !tramosVinted.length;
+    ctaDatos = d.cuenta ? { c: d.cuenta, mes: d.mes } : null;
+    pintarCuenta();
     $('deudas-mes').hidden = !(d.a_deudas > 0.004);
     $('deudas-mes').textContent = '⚔️ ' + fmt(d.a_deudas) + ' depositados a deudas este mes con dinero de Vinted: salen de la barra, no del generado.';
     $('gen-total').textContent = '📈 Generado en total: ' + fmt(d.generado_total);
@@ -593,6 +631,92 @@
     $('estado').textContent = 'Datos del panel ' + hace(cuando || d.subido_en)
       + (viejo ? ' · el PC lleva rato sin subirlos (¿apagado?)' : '') + (C ? '' : ' · solo para mirar');
   }
+
+  // 🏦 LA BARRA DE LA CUENTA (2026-12-10, «crea una tercera barra con lo que tengo en la cuenta y los objetivos de
+  // checks, haz que se usen en esa barra y se tengan que confirmar»). La calcula el PC (`reto_movil.barra_cuenta`, la
+  // misma cuenta que la pestaña Reto casa). El ✓ es una orden del mando (`fin_check`): el PC la apunta en la base del
+  // Reto y vuelve a subir los números; mientras, el objetivo sale «⏳ apuntando…». Sin la clave del mando, solo se mira.
+  let ctaDatos = null;
+  const ctaPend = {};               // {objetivo: {id, hecho, en, error}} lo pulsado en esta visita y aún sin ver hecho
+  function pintarCuenta() {
+    $('s-cuenta').hidden = !ctaDatos;
+    if (!ctaDatos) return;
+    const c = ctaDatos.c, objs = c.objetivos || [];
+    const total = objs.reduce((s, o) => s + Number(o.tope || 0), 0) || 1;
+    const hechas = (foto && foto.hechas) || [];
+    objs.forEach(o => {                             // lo pulsado: hecho ya en los números, o falló en el PC
+      const p = ctaPend[o.id];
+      if (!p) return;
+      const h = hechas.find(x => x.id === p.id);
+      if (!!o.ok === p.hecho) delete ctaPend[o.id];
+      else if (h && !h.ok && h.texto !== 'en marcha…') { delete ctaPend[o.id]; ctaError = o.nombre + ': ' + h.texto; }
+    });
+    $('cta-total').textContent = fmt(c.total);
+    $('cta-sub').textContent = c.con_saldo ? 'en el banco' + (c.con_saldo < c.bancos ? ' · ' + (c.bancos - c.con_saldo) + ' sin saldo puesto' : '')
+      : 'aún sin saldo de ningún banco (ponlo en 💳 Finanzas)';
+    // Cada objetivo, lleno con lo que le toca de cada fuente (un panel de antes, sin `partes`: todo del banco).
+    const CF = [['banco', 'en el banco', 'var(--azul)'], ['enviado', 'enviado', '#2E8C76'], ['retirable', 'retirable', '#9B2D4A'],
+                ['pendiente', 'pendiente', 'var(--gris)']];
+    $('cta-barra').innerHTML = objs.map(o => {
+      const partes = o.partes || { banco: o.cubre };
+      const trozos = o.ok ? '<i class="cf-ok" style="width:100%"></i>'
+        : CF.filter(f => Number(partes[f[0]]) > 0.004).map(f => '<i class="cf-' + f[0] + '" style="width:'
+          + (o.tope > 0 ? partes[f[0]] / o.tope * 100 : 0).toFixed(2) + '%"></i>').join('');
+      return '<span class="cta-seg' + (o.ok ? ' ok' : '') + '" style="width:' + (o.tope / total * 100).toFixed(2) + '%">' + trozos + '</span>';
+    }).join('');
+    const fu = c.fuentes || { banco: c.total };
+    $('cta-leyenda').innerHTML = CF.filter(f => f[0] === 'banco' || Number(fu[f[0]]) > 0.004).map(f =>
+      '<span><i style="background:' + f[2] + '"></i>' + f[1] + ' <b>' + fmt(fu[f[0]]) + '</b></span>').join('')
+      + (objs.some(o => o.ok) ? '<span><i class="b-verde"></i>✓ confirmado</span>' : '');
+    $('cta-barra').setAttribute('aria-label', fmt(c.total) + ' en el banco; ' + objs.filter(o => o.ok).length + ' de ' + objs.length + ' objetivos confirmados');
+    $('cta-filas').innerHTML = objs.map(o => {
+      const p = ctaPend[o.id];
+      const enBanco = Number((o.partes || { banco: o.cubre }).banco || 0);
+      const cls = o.ok ? 'ok' : enBanco >= o.tope - 0.004 ? 'listo' : o.cubre >= o.tope - 0.004 ? 'viene' : 'falta';
+      const estado = p ? (p.hecho ? '⏳ apuntando el ✓…' : '⏳ quitando el ✓…')
+        : o.ok ? '✓ confirmado' : cls === 'listo' ? 'el banco lo cubre: confírmalo al usarlo'
+        : cls === 'viene' ? 'llega con lo de Vinted' : 'faltan ' + fmt(o.tope - o.cubre);
+      const btn = !C ? '' : p ? '<button type="button" class="mini" disabled>⏳</button>'
+        : o.ok ? '<button type="button" class="mini" data-cobj="' + esc(o.id) + '" data-checho="0">↩ Quitar</button>'
+        : '<button type="button" class="mini verde" data-cobj="' + esc(o.id) + '" data-checho="1">✓ Confirmar</button>';
+      return '<div class="cta-fila ' + cls + '"><div class="q"><b>' + (o.ok ? '✓ ' : '') + esc(o.nombre) + ' · ' + fmt(o.tope) + '</b><small>'
+        + esc(estado) + '</small></div>' + btn + '</div>';
+    }).join('');
+    const n = objs.filter(o => o.ok).length;
+    const faltan = objs.reduce((s, o) => s + (o.ok ? 0 : o.tope - o.cubre), 0);
+    $('cta-nota').textContent = (ctaError ? '✗ ' + ctaError + ' · ' : '')
+      + '✓ ' + n + ' de ' + objs.length + ' confirmados'
+      + (n === objs.length ? ' · mes completo' : faltan > 0.004 ? ' · faltan ' + fmt(faltan) + ' aun contando todo lo de Vinted'
+        : objs.every(o => o.ok || Number((o.partes || { banco: o.cubre }).banco || 0) >= o.tope - 0.004)
+          ? ' · el banco cubre lo que queda: confírmalo al usarlo' : ' · con lo que viene de Vinted se cubre todo')
+      + (Number(c.sobra) > 0.004 ? ' · sobran ' + fmt(c.sobra) : '');
+  }
+  let ctaError = '';
+  $('cta-filas').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-cobj]');
+    if (!b || !ctaDatos) return;
+    const o = (ctaDatos.c.objetivos || []).find(x => x.id === b.dataset.cobj);
+    if (!o) return;
+    const hecho = b.dataset.checho === '1';
+    const [an, me] = String(ctaDatos.mes || '').split('-');
+    const mesTxt = me ? MESES_L[Number(me) - 1] + ' ' + an : 'este mes';
+    if (!window.confirm(hecho
+      ? '¿Confirmas ' + o.nombre + ' de ' + mesTxt + ': ' + fmt(o.tope) + ' ya usados (pagados o comprados)?\n\nQueda con ✓ en la barra de la cuenta y deja de pedir saldo del banco.'
+      : '¿Quitar el ✓ de ' + o.nombre + ' (' + fmt(o.tope) + ') de ' + mesTxt + '?')) return;
+    ctaError = '';
+    ctaPend[o.id] = { hecho, en: Date.now(), id: '' };
+    pintarCuenta();
+    const id = await mandar('fin_check', { objetivo: o.id, mes: ctaDatos.mes, hecho },
+      (hecho ? '✓ ' : '↩ ') + o.nombre + (hecho ? ' confirmado' : ': quitar el ✓'));
+    const ped = pedidas.find(x => x.id === id);
+    if (ped && ped.error) { delete ctaPend[o.id]; ctaError = o.nombre + ': ' + ped.error; pintarCuenta(); return; }
+    if (ctaPend[o.id]) ctaPend[o.id].id = id;
+    // El PC recoge la orden en ≤30 s y sube los números a los 2 s: se mira varias veces hasta verlo hecho.
+    [6, 14, 25, 38, 55, 80, 120].forEach(s => setTimeout(async () => {
+      if (!Object.keys(ctaPend).length) return;
+      await leerControl(); await cargar();
+    }, s * 1000));
+  });
 
   async function cargar() {
     if (!T) { $('estado').textContent = 'Falta la clave del enlace: ábrelo desde el QR del panel o desde /reto en Telegram.'; return; }
@@ -640,6 +764,7 @@
       if (p) { p.error = 'no llegó al hub (' + e.message + ')'; pintarPedidas(); }
     }
     if (texto) { setTimeout(leerControl, 2500); setTimeout(leerControl, 6000); }
+    return id;
   }
 
   function hola() {
