@@ -357,6 +357,15 @@
   .banco .mot select{ flex:1; min-width:0; }
   .banco.con-mot .mot select{ border-color:rgba(169,139,245,.6); color:#C9B8FA; background:rgba(169,139,245,.12); }
   .banco .apart{ margin:6px 0 0; font-size:12.5px; line-height:1.45; color:#C9B8FA; }
+  /* 🎯 La barrita de su objetivo: «TradeRepublic 10 / 285» del próximo alquiler (la calcula el PC: `metas_apartado`). */
+  .banco .meta{ margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(169,139,245,.09); }
+  .banco .meta .mc{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:13.5px; font-weight:700; color:#C9B8FA; }
+  .banco .meta .mc .ci{ color:var(--tenue); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .banco .meta .mc b{ color:var(--texto); font-size:17px; }
+  .banco .meta .mb{ height:10px; margin:8px 0 6px; border-radius:999px; background:rgba(0,0,0,.45); box-shadow:inset 0 0 0 1px rgba(169,139,245,.3); overflow:hidden; }
+  .banco .meta .mb i{ display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg, #6A4FC8, #A98BF5); }
+  .banco .meta.lleno .mb i{ background:var(--verde); }
+  .banco .meta small{ display:block; font-size:12.5px; line-height:1.45; color:var(--tenue); }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -1250,8 +1259,9 @@
           + '<option value="">Sin motivo (día a día)</option>'
           + MOTIVOS.map(m => '<option value="' + m[0] + '"' + (m[0] === motivo ? ' selected' : '') + '>Para ' + esc(m[1]) + '</option>').join('')
           + '</select></label>'
-        + (mo ? '<p class="apart">🔒 Su saldo queda apartado para ' + esc(mo[1]) + (mo[0] === 'alquiler' ? ' (el próximo que toca pagar)' : '')
-          + ': en la barra de la cuenta no se gasta en otra cosa.' + (esperando ? ' ⏳ apuntando…' : '') + '</p>'
+        + (mo && !esperando && b.meta ? barritaMeta(b.meta, b.k)
+          : mo ? '<p class="apart">🔒 Su saldo queda apartado para ' + esc(mo[1]) + (mo[0] === 'alquiler' ? ' (el próximo que toca pagar)' : '')
+            + ': en la barra de la cuenta no se gasta en otra cosa.' + (esperando ? ' ⏳ apuntando…' : '') + '</p>'
           : esperando ? '<p class="apart">⏳ quitando el motivo…</p>' : '');
       return '<div class="banco' + (mo ? ' con-mot' : '') + '"><div class="cab"><span>' + (b.k ? '🏦' : '❔') + '</span>'
         + (b.k ? '<input data-banco="' + esc(b.k) + '" value="' + esc(b.nombre) + '" maxlength="40" placeholder="¿Qué banco es?" aria-label="Nombre del banco">'
@@ -1319,6 +1329,19 @@
   const MOTIVOS = [['compra1', 'la compra 1'], ['alquiler', 'el alquiler'], ['compra2', 'la compra 2'], ['servicios', 'servicios'],
                    ['reinversion', 'la reinversión']];
   const motPend = {};                 // {banco: {v, en}} lo elegido aquí y aún sin ver en la foto del PC
+  // 🎯 (12-11, «añade la barra individual solo del alquiler en la tarjeta del banco, por ejemplo trade republic 10/285»)
+  function barritaMeta(m, k) {
+    const lleno = m.hay && m.lleva >= m.tope - 0.004, otras = (m.cuentas || []).filter(a => a.k !== k);
+    const pct = m.tope > 0 ? Math.min(100, m.lleva / m.tope * 100) : 0;
+    const pie = !m.hay ? 'Ya tiene ✓: lo de esta cuenta queda de sobra, apartado'
+      : lleno ? '✓ Cubierto: confírmalo en la barra de la cuenta cuando lo pagues' : 'Faltan ' + fmt(m.tope - m.lleva);
+    return '<div class="meta' + (lleno ? ' lleno' : '') + '"><div class="mc"><span>🔒 ' + (m.sig ? '⏭ ' : '') + esc(m.nombre) + '</span>'
+      + '<span class="ci">' + (m.hay ? '<b>' + fmt(m.lleva) + '</b> / ' + fmt(m.tope) : '<b>' + fmt(m.total) + '</b> de sobra') + '</span></div>'
+      + (m.hay ? '<div class="mb" role="img" aria-label="' + fmt(m.lleva) + ' de ' + fmt(m.tope) + ' apartados"><i style="width:'
+        + pct.toFixed(1) + '%"></i></div>' : '')
+      + '<small>' + pie + (m.hay && m.resto > 0.004 ? ' · ' + fmt(m.resto) + ' más para el siguiente' : '')
+      + (otras.length ? ' · junto con ' + esc(otras.map(a => a.nombre).join(' y ')) : '') + ' · no se gasta en otra cosa</small></div>';
+  }
   document.addEventListener('change', ev => {
     const el = ev.target;
     if (el.dataset && el.dataset.motk) {
