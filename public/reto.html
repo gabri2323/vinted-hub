@@ -52,7 +52,7 @@
   .dato{ background:var(--panel2); border-radius:12px; padding:9px 10px; min-width:0; }
   .dato .lab{ display:block; font-size:11px; color:var(--tenue); text-transform:uppercase; letter-spacing:.04em; }
   .dato b{ font-size:18px; font-variant-numeric:tabular-nums; }
-  .leyenda{ display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--suave); margin-top:10px; }
+  .leyenda{ display:flex; flex-wrap:wrap; gap:7px 14px; font-size:12.5px; color:var(--suave); margin-top:10px; }
   .leyenda i{ display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; vertical-align:middle; }
   .tramos{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
   /* 🏦 (2026-12-10) La barra de la cuenta: los cinco objetivos del mes en su orden, cada trozo de su tamaño; el saldo
@@ -240,6 +240,116 @@
   .k-total{ color:var(--verde); font-variant-numeric:tabular-nums; text-transform:none; letter-spacing:0; }
   .k-prim{ width:100%; margin-top:12px; background:var(--acento); border-color:var(--acento); color:#fff; font-weight:700; border-radius:12px; padding:11px; }
   .pestanas.cuatro button{ padding:8px 4px; font-size:13.5px; white-space:nowrap; }
+
+  /* ==============================================================================================================
+     📱 REDISEÑO (2026-12-11). El usuario: «todo en la versión móvil es un desastre, por ejemplo esto no se puede
+     minimizar y en general está todo horrible y comprimido en todas las pestañas». Lo de arriba se queda (el JS y los
+     tests lo usan) y esto lo pisa: cada caja se pliega al tocar su título (y el móvil lo recuerda), las listas largas
+     enseñan las primeras con «Ver N más», ninguna letra baja de 12,5 px, más aire entre filas, las pestañas abajo
+     (al alcance del pulgar y siempre a la vista) y el selector de archivos como un botón (salía «Ningún …ccionado»).
+     ============================================================================================================== */
+  :root{ --panel:#1B1F23; --panel2:#262B31; --linea:rgba(255,255,255,.075); }
+  body{ font-size:15.5px; padding-bottom:calc(98px + env(safe-area-inset-bottom, 0px)); }
+  main{ gap:12px; }
+  header{ align-items:center; padding:2px 4px 4px; }
+  h1{ font-size:25px; font-weight:700; letter-spacing:-.015em; }
+  .chip{ font-size:12.5px; padding:4px 11px; }
+  section{ border:0; border-radius:20px; padding:0 16px 16px; box-shadow:inset 0 0 0 1px var(--linea); }
+  /* El título de cada caja es su asa para plegarla: ocupa todo el ancho y lleva la flecha a la derecha. */
+  section > h2{ display:flex; align-items:center; gap:8px; margin:0 -16px; padding:15px 16px 13px; font-size:16px;
+    font-weight:650; color:var(--texto); text-transform:none; letter-spacing:0; line-height:1.3; cursor:pointer;
+    user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; border-radius:20px; }
+  section > h2::after{ content:""; flex:none; margin-left:auto; width:8px; height:8px; border-right:2px solid var(--tenue);
+    border-bottom:2px solid var(--tenue); transform:translateY(-2px) rotate(45deg); transition:transform .2s; }
+  section > h2:focus-visible{ outline:2px solid var(--acento); outline-offset:-2px; }
+  section > h2 span{ font-size:13.5px; font-weight:600; }
+  #f-revisar{ color:var(--amarillo); } #f-porllegar{ color:var(--verde); }
+  section.plegada{ padding-bottom:0; }
+  section.plegada > h2::after{ transform:rotate(-45deg); }
+  section.plegada > :not(h2){ display:none !important; }
+  #s-factura > h2{ cursor:default; } #s-factura > h2::after{ display:none; }
+  /* La línea de «PC conectado» no es una caja: una fila suelta, sin fondo. */
+  section:not(:has(> h2)){ background:transparent; box-shadow:none; padding:0 4px; }
+  .conexion{ font-size:13px; color:var(--tenue); line-height:1.4; }
+
+  /* Pestañas abajo, flotando sobre la página (como el menú del panel). Se esconden mientras escribes. */
+  .pestanas{ position:fixed; z-index:20; left:50%; transform:translateX(-50%); bottom:max(10px, env(safe-area-inset-bottom, 0px));
+    width:min(528px, calc(100% - 20px)); gap:4px; padding:5px; border:0; border-radius:24px; background:rgba(25,29,33,.97);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.09), 0 16px 36px -12px rgba(0,0,0,.75); }
+  .pestanas button, .pestanas.cuatro button{ display:flex; flex-direction:column; align-items:center; gap:2px; min-height:54px;
+    padding:6px 2px 5px; border-radius:19px; font-size:12px; font-weight:650; color:var(--tenue); white-space:nowrap;
+    -webkit-tap-highlight-color:transparent; }
+  .pestanas button .ico{ font-size:21px; line-height:1.15; }
+  .pestanas button.on{ background:rgba(52,161,142,.17); color:#86DCC9; box-shadow:none; }
+  body:has(input:not([type=file]):not([type=checkbox]):focus, textarea:focus) .pestanas{ visibility:hidden; }
+
+  /* Letra y aire */
+  .nota, .vacio{ font-size:13px; line-height:1.5; }
+  .dato{ border-radius:14px; padding:11px 12px; }
+  .dato .lab{ font-size:11.5px; }
+  .dato b{ font-size:19px; }
+  .fila{ padding:11px 0; border-top-color:var(--linea); }
+  .item, .gato, .cta-fila, .fila-of, .banco, .art, .pedida{ border-top-color:var(--linea); }
+  .item{ padding:12px 0; }
+  .item .tx{ font-size:15px; } .item .tx small{ font-size:13px; margin-top:2px; }
+  .item .ic:empty{ visibility:hidden; }
+  .cta-fila .q small, .art .tx small{ font-size:13px; }
+  .tag{ font-size:12px; padding:2px 8px; }
+  .reg{ font-size:12.5px; line-height:1.45; }
+  .reg div{ padding:5px 0; border-top-color:var(--linea); }
+  button{ min-height:40px; padding:9px 16px; }
+  .mini{ min-height:36px; padding:7px 13px; font-size:14px; }
+  select{ min-height:44px; border-radius:14px; padding:9px 12px; }
+  .botones{ gap:8px; } .botones button{ border-radius:14px; }
+  .botones select{ flex:1 1 170px; }
+  .inter{ min-height:76px; border-radius:16px; padding:12px 14px; }
+  .inter small{ font-size:12.5px; line-height:1.4; }
+  .entrada{ gap:10px; }
+  .entrada input, .entrada textarea, .entrada select{ min-height:46px; border-radius:14px; padding:11px 13px; }
+  .entrada button.prim, .factura .prim, .k-prim{ min-height:48px; border-radius:14px; font-size:16px; }
+  .dias{ grid-template-columns:repeat(3, minmax(0, 1fr)); gap:7px; }
+  .dia{ border-radius:13px; padding:9px 10px; font-size:12.5px; }
+  .dia b{ font-size:16.5px; margin-top:1px; }
+  .fila-of{ padding:12px 0; }
+  /* La fila de Ofertas: el texto a todo el ancho y los dos botones debajo, a la derecha (al lado partían «8 €»). */
+  .fila-of .cab{ flex-wrap:wrap; gap:8px; } .fila-of .cab .tx{ flex:1 1 100%; font-size:14.5px; line-height:1.5; }
+  .fila-of .cab .mini:first-of-type{ margin-left:auto; }
+  .fila-of details summary, .nota summary{ font-size:13px; color:var(--tenue); padding:4px 0; }
+
+  /* «Ver N más» de las listas largas (lo pone `recortar`, abajo en el JS). */
+  .sobra{ display:none !important; }
+  .ver-mas{ display:block; width:100%; margin-top:10px; border:0; border-radius:14px; background:var(--panel2);
+    color:var(--suave); font-size:14px; font-weight:600; }
+
+  /* El selector de archivos: un botón (el input va escondido dentro). */
+  .archivo{ display:flex; align-items:center; justify-content:center; gap:8px; min-height:50px; border-radius:14px;
+    border:1.5px dashed rgba(255,255,255,.2); color:var(--suave); font-weight:600; cursor:pointer;
+    -webkit-tap-highlight-color:transparent; }
+  .archivo:active{ background:var(--panel2); }
+
+  /* 💳 Movimientos: icono en su pastilla, el importe grande y sin la línea «▶ Corregir»: se toca la fila. */
+  .mov{ padding:12px 0; border-top-color:var(--linea); }
+  .mov .cab{ gap:12px; align-items:flex-start; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .mov .ic{ width:38px; height:38px; border-radius:12px; background:var(--panel2); display:grid; place-items:center; font-size:18px; }
+  .mov .tx{ font-size:15px; } .mov .tx b{ font-weight:600; }
+  .mov .tx small{ font-size:13px; line-height:1.4; margin-top:2px; }
+  .mov .mot{ font-size:13px; margin-top:2px; }
+  .mov .imp{ font-size:15.5px; font-weight:700; padding-top:1px; }
+  .mov .cab::after{ content:""; flex:none; width:7px; height:7px; margin:7px 2px 0 -4px; border-right:1.8px solid var(--tenue);
+    border-bottom:1.8px solid var(--tenue); transform:rotate(45deg); transition:transform .2s; }
+  .mov:has(> details[open]) .cab::after{ transform:translateY(4px) rotate(-135deg); }
+  .mov > details > summary{ display:none; }
+  .mov details, .mov .preg{ margin-left:50px; }
+  .mov details{ margin-top:10px; }
+  .mov.revisar{ padding-left:10px; }
+
+  /* 🏦 Bancos: el nombre parece un título (se puede cambiar tocándolo), sin la caja punteada. */
+  .banco{ padding:14px 0; }
+  .banco .cab input{ border:1px solid transparent; background:transparent; padding:4px 6px; font-size:16px; }
+  .banco .cab input:focus{ border-color:var(--acento); background:var(--panel2); outline:none; }
+  .saldo{ gap:8px; } .saldo b.cant{ font-size:19px; }
+  .saldo small, .cuadre{ font-size:12.5px; line-height:1.45; }
+  .tr{ padding-top:8px; font-size:13.5px; }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -247,10 +357,10 @@
 <main>
   <header><h1 id="titulo">🏠 Reto casa</h1><span class="chip" id="mes">…</span></header>
   <nav class="pestanas cuatro" id="pestanas" hidden>
-    <button type="button" data-v="reto" class="on">🏠 Reto</button>
-    <button type="button" data-v="control">🎮 Control</button>
-    <button type="button" data-v="finanzas">💳 Finanzas</button>
-    <button type="button" data-v="comida">🥗 Comida</button>
+    <button type="button" data-v="reto" class="on"><span class="ico">🏠</span>Reto</button>
+    <button type="button" data-v="control"><span class="ico">🎮</span>Control</button>
+    <button type="button" data-v="finanzas"><span class="ico">💳</span>Finanzas</button>
+    <button type="button" data-v="comida"><span class="ico">🥗</span>Comida</button>
   </nav>
   <div id="v-reto" style="display:contents">
 
@@ -434,7 +544,8 @@
           <option value="">📷 Una transferencia o un pago</option>
           <option value="factura">🧾 Una factura de la compra (comida)</option>
         </select>
-        <input type="file" id="f-foto" accept="image/*" aria-label="Captura de la transferencia o el pago">
+        <label class="archivo">📷 Elegir la captura
+          <input type="file" id="f-foto" accept="image/*" aria-label="Captura de la transferencia o el pago" hidden></label>
         <img id="f-prev" class="captura-prev" alt="Vista previa de la captura" hidden>
         <textarea id="f-motivo" maxlength="300" placeholder="¿Por qué la hiciste? (ej. le devolví la cena a Laura)"></textarea>
         <button type="button" class="prim" id="f-enviar">Enviar captura</button>
@@ -467,7 +578,7 @@
     </section>
 
     <section aria-labelledby="t-fbancos">
-      <h2 id="t-fbancos">🏦 Bancos · saldo y lo de Vinted <span id="f-porllegar"></span></h2>
+      <h2 id="t-fbancos">🏦 Bancos <span id="f-porllegar"></span></h2>
       <div id="f-bancos"><p class="vacio">…</p></div>
       <div class="entrada" style="margin-top:10px">
         <div class="dos"><input id="b-nombre" type="text" maxlength="40" placeholder="Otro banco que uses"><button type="button" id="b-add">Añadir</button></div>
@@ -866,7 +977,7 @@
       : '<p class="vacio">La cola está vacía.</p>';
 
     const cs = b.cuentas || [];
-    $('c-bucle').innerHTML = (cs.length ? cs.map(c => '<div class="item"><span class="ic">' + (c.le_toca ? '👉' : '·') + '</span><span class="tx">'
+    $('c-bucle').innerHTML = (cs.length ? cs.map(c => '<div class="item"><span class="ic">' + (c.le_toca ? '👉' : '') + '</span><span class="tx">'
       + '<b>' + esc(c.cuenta) + '</b> ' + esc(c.producto || '')
       + '<small>' + (c.tareas || []).map(x => (x.actual ? '<u>' : '') + esc(x.nombre) + (x.cantidad ? ' ' + esc(x.cantidad) : '') + (x.actual ? '</u>' : '')).join(' → ')
       + (c.ultima ? ' · última a las ' + esc(c.ultima) : '') + '</small></span></div>').join('')
@@ -1503,6 +1614,65 @@
   setInterval(() => { if (!document.hidden) kReintentar(); }, 5000);    // 🥗 lo marcado sin cobertura
   kReintentar();
   setInterval(() => { if (vista !== 'reto' && !document.hidden) pintarConexion(); }, 1000);   // el «hace X s»
+
+  // 📱 (2026-12-11) «Esto no se puede minimizar»: cada caja con título se pliega al tocar el título, y el móvil
+  // recuerda cuáles dejaste plegadas. La primera vez salen plegadas las que se miran poco.
+  const PLEGADAS_DE_INICIO = ['t-reg', 't-avanzado', 't-fapp', 't-fmano', 't-ktengo', 't-kfac'];
+  let plegadas = null;
+  try { plegadas = JSON.parse(localStorage.getItem('reto-plegadas') || 'null'); } catch (e) { plegadas = null; }
+  if (!Array.isArray(plegadas)) plegadas = PLEGADAS_DE_INICIO.slice();
+  document.querySelectorAll('main section > h2[id]').forEach(h => {
+    const s = h.parentElement;
+    if (s.id === 's-factura') return;            // la factura la abre la notificación: siempre a la vista
+    const poner = p => { s.classList.toggle('plegada', p); h.setAttribute('aria-expanded', String(!p)); };
+    const cambiar = () => {
+      const p = !s.classList.contains('plegada');
+      poner(p);
+      plegadas = plegadas.filter(x => x !== h.id).concat(p ? [h.id] : []);
+      try { localStorage.setItem('reto-plegadas', JSON.stringify(plegadas)); } catch (e) { /* sin almacenamiento */ }
+    };
+    h.setAttribute('role', 'button'); h.tabIndex = 0;
+    poner(plegadas.includes(h.id));
+    h.addEventListener('click', cambiar);
+    h.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); cambiar(); } });
+  });
+
+  // Las listas largas enseñan las primeras y un «Ver N más». Lo que pide que lo mires (un movimiento por revisar, un
+  // banco con dinero por confirmar, hoy) no se esconde nunca. Se rehace solo cada vez que la lista se repinta.
+  function recortar(id, max, fija) {
+    const el = $(id); if (!el) return;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'ver-mas'; btn.hidden = true;
+    el.after(btn);
+    let todo = false;
+    const aplicar = () => {
+      const hijos = [...el.children].filter(c => !c.matches('.vacio, details'));
+      let ocultos = 0;
+      hijos.forEach((c, i) => {
+        const sobra = !todo && i >= max && !(fija && c.matches(fija));
+        if (c.classList.contains('sobra') !== sobra) c.classList.toggle('sobra', sobra);
+        if (sobra) ocultos++;
+      });
+      btn.hidden = hijos.length <= max;
+      btn.textContent = todo ? 'Ver menos' : 'Ver ' + ocultos + ' más';
+    };
+    btn.addEventListener('click', () => { todo = !todo; aplicar(); if (!todo) el.parentElement.scrollIntoView({ block: 'start' }); });
+    new MutationObserver(aplicar).observe(el, { childList: true });
+    aplicar();
+  }
+  recortar('dias', 6, '.hoy');
+  recortar('s-cuentas', 5);
+  recortar('c-bucle', 4, '.item:has(.ic:not(:empty))');
+  recortar('c-filas', 4, ':has(.tag.va)');
+  recortar('f-movs', 6, '.revisar');
+  recortar('f-bancos', 3, ':has(.tr), :has(.saldo.revisar)');
+  recortar('k-tengo', 5);
+
+  // 💳 Un movimiento se corrige tocando su fila (antes, una línea «▶ Corregir» debajo de cada uno).
+  $('f-movs').addEventListener('click', ev => {
+    const cab = ev.target.closest('.mov > .cab'); if (!cab) return;
+    const d = cab.parentElement.querySelector(':scope > details'); if (d) d.open = !d.open;
+  });
   verPestana(inicial || 'reto');
 </script>
 </body>
