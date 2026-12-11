@@ -66,6 +66,8 @@
   .cta-seg > i{ flex:none; height:100%; transition:width .4s; }
   /* Con qué se llena cada objetivo, en orden: banco, enviado (a rayas), retirable (vinotinto), pendiente (gris). */
   .cta-seg > i.cf-banco{ background:var(--azul); } .cta-seg > i.cf-ok{ background:var(--verde); }
+  .cta-seg > i.cf-apartado{ background:linear-gradient(90deg, #6A4FC8, #A98BF5); }   /* 🎯 apartado en su cuenta */
+  .cta-fila .q small .ap{ color:#C9B8FA; }
   .cta-seg > i.cf-enviado{ background:repeating-linear-gradient(135deg, #1D6B59 0 6px, #2E8C76 6px 12px); }
   .cta-seg > i.cf-retirable{ background:linear-gradient(90deg, #5E1224, #9B2D4A); }
   .cta-seg > i.cf-pendiente{ background:repeating-linear-gradient(135deg, var(--gris) 0 6px, #59616A 6px 12px); }
@@ -350,6 +352,11 @@
   .saldo{ gap:8px; } .saldo b.cant{ font-size:19px; }
   .saldo small, .cuadre{ font-size:12.5px; line-height:1.45; }
   .tr{ padding-top:8px; font-size:13.5px; }
+  /* 🎯 (2026-12-11) Para qué es cada cuenta: con motivo, su saldo queda apartado (el violeta de la barra de la cuenta). */
+  .banco .mot{ display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; color:var(--tenue); }
+  .banco .mot select{ flex:1; min-width:0; }
+  .banco.con-mot .mot select{ border-color:rgba(169,139,245,.6); color:#C9B8FA; background:rgba(169,139,245,.12); }
+  .banco .apart{ margin:6px 0 0; font-size:12.5px; line-height:1.45; color:#C9B8FA; }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -776,8 +783,11 @@
     $('cta-sub').textContent = c.con_saldo ? 'en el banco' + (c.con_saldo < c.bancos ? ' · ' + (c.bancos - c.con_saldo) + ' sin saldo puesto' : '')
       : 'aún sin saldo de ningún banco (ponlo en 💳 Finanzas)';
     // Cada objetivo, lleno con lo que le toca de cada fuente (un panel de antes, sin `partes`: todo del banco).
-    const CF = [['banco', 'en el banco', 'var(--azul)'], ['enviado', 'enviado', '#2E8C76'], ['retirable', 'retirable', '#9B2D4A'],
-                ['pendiente', 'pendiente', 'var(--gris)']];
+    // 🎯 (12-11) Lo apartado (el saldo de una cuenta con motivo) va primero y solo a SU objetivo.
+    const CF = [['apartado', 'apartado', '#A98BF5'], ['banco', 'en el banco', 'var(--azul)'], ['enviado', 'enviado', '#2E8C76'],
+                ['retirable', 'retirable', '#9B2D4A'], ['pendiente', 'pendiente', 'var(--gris)']];
+    const enMano = o => { const p = o.partes || { banco: o.cubre }; return Number(p.banco || 0) + Number(p.apartado || 0); };
+    const apDe = id => (c.apartados || []).filter(a => a.motivo === id).map(a => a.nombre).join(' y ');
     $('cta-barra').innerHTML = !vivos.length && objs.length
       ? '<span class="cta-seg ok" style="width:100%"><i class="cf-ok" style="width:100%"></i></span>'
       : vivos.map(o => {
@@ -788,12 +798,14 @@
       }).join('');
     const fu = c.fuentes || { banco: c.total };
     $('cta-leyenda').innerHTML = CF.filter(f => f[0] === 'banco' || Number(fu[f[0]]) > 0.004).map(f =>
-      '<span><i style="background:' + f[2] + '"></i>' + f[1] + ' <b>' + fmt(fu[f[0]]) + '</b></span>').join('');
+      '<span><i style="background:' + f[2] + '"></i>' + f[1] + ' <b>' + fmt(fu[f[0]]) + '</b>'
+      + (f[0] === 'apartado' && c.apartados ? ' <small>(' + esc(c.apartados.map(a => a.nombre).join(', ')) + ')</small>' : '') + '</span>').join('');
     $('cta-barra').setAttribute('aria-label', fmt(c.total) + ' en el banco; ' + objs.filter(o => o.ok).length + ' de ' + objs.length + ' objetivos confirmados');
     $('cta-filas').innerHTML = objs.map(o => {
       const p = ctaPend[ctaClave(o)];
-      const enBanco = Number((o.partes || { banco: o.cubre }).banco || 0);
-      const cls = o.ok ? 'ok' : enBanco >= o.tope - 0.004 ? 'listo' : o.cubre >= o.tope - 0.004 ? 'viene' : 'falta';
+      const cls = o.ok ? 'ok' : enMano(o) >= o.tope - 0.004 ? 'listo' : o.cubre >= o.tope - 0.004 ? 'viene' : 'falta';
+      const ap = !o.ok && !p && o.partes && Number(o.partes.apartado) > 0.004
+        ? ' <span class="ap">· 🔒 ' + fmt(o.partes.apartado) + ' apartados en ' + esc(apDe(o.id)) + '</span>' : '';
       const estado = p ? (p.hecho ? '⏳ apuntando el ✓…' : '⏳ quitando el ✓…')
         : o.ok ? '✓ confirmado' : cls === 'listo' ? 'el banco lo cubre: confírmalo al usarlo'
         : cls === 'viene' ? 'llega con lo de Vinted' : 'faltan ' + fmt(o.tope - o.cubre);
@@ -801,7 +813,7 @@
         : o.ok ? '<button type="button" class="mini" data-cobj="' + esc(ctaClave(o)) + '" data-checho="0">↩ Quitar</button>'
         : '<button type="button" class="mini verde" data-cobj="' + esc(ctaClave(o)) + '" data-checho="1">✓ Confirmar</button>';
       return '<div class="cta-fila ' + cls + (o.sig ? ' sig' : '') + '"><div class="q"><b>' + (o.ok ? '✓ ' : o.sig ? '⏭ ' : '') + esc(o.nombre) + ' · ' + fmt(o.tope) + '</b><small>'
-        + esc(estado) + '</small></div>' + btn + '</div>';
+        + esc(estado) + ap + '</small></div>' + btn + '</div>';
     }).join('');
     const delMes = objs.filter(o => !o.sig), n = delMes.filter(o => o.ok).length, prox = objs.find(o => o.sig);
     const faltaMes = delMes.reduce((s, o) => s + (o.ok ? 0 : o.tope - o.cubre), 0);
@@ -809,11 +821,14 @@
     $('cta-nota').textContent = (ctaError ? '✗ ' + ctaError + ' · ' : '')
       + '✓ ' + n + ' de ' + delMes.length + (mm ? ' de ' + MESES_L[Number(mm) - 1] : '')
       + (n === delMes.length ? ' · mes completo' : faltaMes > 0.004 ? ' · faltan ' + fmt(faltaMes) + ' para el mes aun contando todo lo de Vinted'
-        : delMes.every(o => o.ok || Number((o.partes || { banco: o.cubre }).banco || 0) >= o.tope - 0.004)
+        : delMes.every(o => o.ok || enMano(o) >= o.tope - 0.004)
           ? ' · el banco cubre lo que queda del mes' : ' · con lo que viene de Vinted se cubre el mes')
       + (!prox ? '' : prox.ok ? ' · ⏭ ' + prox.nombre + ' ya pagado: llevas un alquiler de ventaja'
-        : prox.cubre > 0.004 ? ' · ⏭ ' + prox.nombre + ': llevas ' + fmt(prox.cubre) + ' de ' + fmt(prox.tope) : ' · ⏭ ' + prox.nombre + ': aún nada')
-      + (Number(c.sobra) > 0.004 ? ' · sobran ' + fmt(c.sobra) : '');
+        : prox.cubre > 0.004 ? ' · ⏭ ' + prox.nombre + ': llevas ' + fmt(prox.cubre) + ' de ' + fmt(prox.tope)
+          + (prox.partes && Number(prox.partes.apartado) > 0.004 ? ' (🔒 ' + fmt(prox.partes.apartado) + ' apartados)' : '')
+        : ' · ⏭ ' + prox.nombre + ': aún nada')
+      + (Number(c.sobra) > 0.004 ? ' · sobran ' + fmt(c.sobra)
+        + (Number(c.sobra_apartado) > 0.004 ? ' (🔒 ' + fmt(c.sobra_apartado) + ' de ellos, apartados)' : '') : '');
   }
   let ctaError = '';
   $('cta-filas').addEventListener('click', async ev => {
@@ -1225,11 +1240,24 @@
         : '<div class="saldo"><span class="sin">Sin saldo todavía</span>'
           + '<button type="button" class="mini verde" data-fin="saldofoto" data-k="' + esc(b.k) + '">📷 Su saldo</button>'
           + '<button type="button" class="mini" data-fin="saldomano" data-k="' + esc(b.k) + '" aria-label="Escribir el saldo">✎</button></div>';
-      return '<div class="banco"><div class="cab"><span>' + (b.k ? '🏦' : '❔') + '</span>'
+      // 🎯 (12-11, «déjame ponerle motivo a las tarjetas, como esta tarjeta es para pagar el alquiler») Para qué es la
+      // cuenta: con motivo, todo su saldo queda apartado para ese objetivo en la barra de la cuenta. Va al PC como
+      // fin_banco {k, motivo}; mientras llega, la casilla enseña lo que elegiste.
+      const mp = motPend[b.k], esperando = !!mp && Date.now() - mp.en < 600000 && mp.v !== (b.motivo || '');
+      if (mp && !esperando) delete motPend[b.k];
+      const motivo = esperando ? mp.v : (b.motivo || ''), mo = MOTIVOS.find(m => m[0] === motivo);
+      const mot = !b.k ? '' : '<label class="mot">🎯 Para qué es<select data-motk="' + esc(b.k) + '" aria-label="Para qué es esta cuenta">'
+          + '<option value="">Sin motivo (día a día)</option>'
+          + MOTIVOS.map(m => '<option value="' + m[0] + '"' + (m[0] === motivo ? ' selected' : '') + '>Para ' + esc(m[1]) + '</option>').join('')
+          + '</select></label>'
+        + (mo ? '<p class="apart">🔒 Su saldo queda apartado para ' + esc(mo[1]) + (mo[0] === 'alquiler' ? ' (el próximo que toca pagar)' : '')
+          + ': en la barra de la cuenta no se gasta en otra cosa.' + (esperando ? ' ⏳ apuntando…' : '') + '</p>'
+          : esperando ? '<p class="apart">⏳ quitando el motivo…</p>' : '');
+      return '<div class="banco' + (mo ? ' con-mot' : '') + '"><div class="cab"><span>' + (b.k ? '🏦' : '❔') + '</span>'
         + (b.k ? '<input data-banco="' + esc(b.k) + '" value="' + esc(b.nombre) + '" maxlength="40" placeholder="¿Qué banco es?" aria-label="Nombre del banco">'
                : '<b style="flex:1">' + esc(b.nombre) + '</b>')
         + (b.iban ? '<span class="iban">' + esc(b.iban) + '</span>' : '') + (b.wallet ? '<span title="Google Wallet paga con este">💳</span>' : '') + '</div>'
-        + saldo
+        + saldo + mot
         + (b.cuentas && b.cuentas.length ? '<p class="nota" style="margin:4px 0 0">Vinted paga aquí: ' + esc(b.cuentas.join(' · ')) + '</p>' : '')
         + (b.k ? '' : [...new Set((b.pendientes || []).map(t => t.cuenta))].map(c => '<select data-asignar="' + esc(c) + '" aria-label="Banco al que paga ' + esc(c) + '">'
             + '<option value="">' + esc(c) + ' paga a… (elige su banco)</option>'
@@ -1287,8 +1315,20 @@
       mandar('fin_saldo', { k: el.dataset.k, saldo: Math.round(n * 100) / 100 }, '🏦 ' + nombreBanco(el.dataset.k) + ': ' + fmt(n));
     }
   });
+  // 🎯 Los motivos de una cuenta: los objetivos de la barra de la cuenta (`reto_movil.OBJETIVOS`, en su orden).
+  const MOTIVOS = [['compra1', 'la compra 1'], ['alquiler', 'el alquiler'], ['compra2', 'la compra 2'], ['servicios', 'servicios'],
+                   ['reinversion', 'la reinversión']];
+  const motPend = {};                 // {banco: {v, en}} lo elegido aquí y aún sin ver en la foto del PC
   document.addEventListener('change', ev => {
     const el = ev.target;
+    if (el.dataset && el.dataset.motk) {
+      const k = el.dataset.motk, mo = MOTIVOS.find(m => m[0] === el.value);
+      motPend[k] = { v: el.value, en: Date.now() };
+      el.blur();
+      mandar('fin_banco', { k, motivo: el.value }, '🎯 ' + nombreBanco(k) + (mo ? ': para ' + mo[1] : ': sin motivo'));
+      pintarFinanzas();                   // ya con «⏳ apuntando…»
+      return;
+    }
     if (el.dataset && el.dataset.asignar && el.value) {
       mandar('fin_banco', { k: el.value, cuenta: el.dataset.asignar }, '🏦 ' + el.dataset.asignar + ' → ' + el.options[el.selectedIndex].text);
       el.blur();
